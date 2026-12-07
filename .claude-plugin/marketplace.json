@@ -1,0 +1,17 @@
+{
+  "name": "toolbelt",
+  "owner": {
+    "name": "Toolbelt contributors"
+  },
+  "metadata": {
+    "description": "A small personal Claude Code toolbox: status line and future utilities."
+  },
+  "plugins": [
+    {
+      "name": "statusline",
+      "version": "0.1.0",
+      "source": "./plugins/statusline",
+      "description": "Nerd Font status line with context usage, cost, duration, effort, and sub-agent summary."
+    }
+  ]
+}

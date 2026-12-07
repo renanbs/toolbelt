@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Install the Toolbelt status line into ~/.claude.
+set -u
+
+PLUGIN_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SOURCE="$PLUGIN_ROOT/statusline.sh"
+TARGET="$HOME/.claude/statusline-toolbelt.sh"
+SETTINGS="$HOME/.claude/settings.json"
+COMMAND="$TARGET"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+[ -f "$SOURCE" ] || die "statusline.sh not found at $SOURCE"
+command -v jq >/dev/null 2>&1 || die "jq is required (install jq first)"
+command -v python3 >/dev/null 2>&1 || die "python3 is required"
+[ -d "$HOME/.claude" ] || mkdir -p "$HOME/.claude" || die "cannot create $HOME/.claude"
+
+if [ -f "$SETTINGS" ]; then
+  jq empty "$SETTINGS" 2>/dev/null || die "invalid JSON in $SETTINGS"
+fi
+
+existing=""
+existing_command=""
+if [ -f "$SETTINGS" ]; then
+  existing=$(jq -c '.statusLine // empty' "$SETTINGS" 2>/dev/null || true)
+  existing_command=$(jq -r '.statusLine.command // empty' "$SETTINGS" 2>/dev/null || true)
+fi
+
+if [ -n "$existing" ] && [ "$existing_command" != "$COMMAND" ]; then
+  say "Existing statusLine: $existing"
+  if [ "${STATUSLINE_INSTALL_YES:-0}" != "1" ]; then
+    if [ -t 0 ]; then
+      printf 'Replace it with the Toolbelt status line? [y/N] '
+      read -r answer || answer=""
+      case "$answer" in
+        y|Y|yes|YES) ;;
+        *) say "Cancelled."; exit 1 ;;
+      esac
+    else
+      say "Refusing to replace it without confirmation." >&2
+      say "Re-run with STATUSLINE_INSTALL_YES=1 after the user approves." >&2
+      exit 1
+    fi
+  fi
+fi
+
+timestamp=$(date +%Y%m%d-%H%M%S)
+backup="$SETTINGS.bak-$timestamp"
+[ ! -e "$backup" ] || backup="$backup-$$"
+if [ -f "$SETTINGS" ]; then
+  cp -p "$SETTINGS" "$backup" || die "cannot back up $SETTINGS"
+  say "Backup: $backup"
+fi
+
+cp "$SOURCE" "$TARGET" || die "cannot copy statusline to $TARGET"
+chmod 755 "$TARGET" || die "cannot chmod $TARGET"
+
+tmp="$SETTINGS.tmp.$$"
+if [ -f "$SETTINGS" ]; then
+  jq --arg cmd "$COMMAND" '.statusLine = {"type":"command","command":$cmd,"padding":1}' "$SETTINGS" > "$tmp" || { rm -f "$tmp"; die "jq merge failed"; }
+else
+  jq -n --arg cmd "$COMMAND" '.statusLine = {"type":"command","command":$cmd,"padding":1}' > "$tmp" || { rm -f "$tmp"; die "jq create failed"; }
+fi
+jq empty "$tmp" 2>/dev/null || { rm -f "$tmp"; die "generated settings are invalid"; }
+chmod 644 "$tmp" 2>/dev/null || true
+mv "$tmp" "$SETTINGS" || die "cannot write $SETTINGS"
+
+printf '{}\n' | "$TARGET" >/dev/null 2>&1 || die "installed statusline did not run"
+say "Installed statusline: $TARGET"
+say "statusLine command: $COMMAND"
+jq -c '.statusLine' "$SETTINGS" 2>/dev/null || true
+exit 0

@@ -1,0 +1,20 @@
+{
+  "name": "statusline",
+  "description": "Nerd Font status line with context usage, cost, duration, effort, and sub-agent summary.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Toolbelt contributors"
+  },
+  "homepage": "https://github.com/renanbs/toolbelt",
+  "repository": "https://github.com/renanbs/toolbelt",
+  "license": "MIT",
+  "keywords": [
+    "statusline",
+    "claude-code",
+    "nerd-font",
+    "context",
+    "effort",
+    "subagents"
+  ],
+  "commands": "./commands/"
+}

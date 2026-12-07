@@ -1,0 +1,333 @@
+#!/usr/bin/env bash
+# Custom Claude Code status line.
+# Reads the session JSON on stdin, prints up to three lines, and always exits 0.
+
+input=$(cat 2>/dev/null || true)
+trap 'exit 0' EXIT
+
+# Parse the payload with jq and emit NUL-separated fields. Missing or
+# malformed fields fall back to neutral values instead of breaking the line.
+model="unknown"
+dir=""
+pct=0
+ctx=200000
+used=0
+cost_fmt="0.00"
+mins=0
+secs=0
+transcript_path=""
+session_id=""
+effort=""
+
+JQ_BIN=$(command -v jq 2>/dev/null || true)
+
+{
+  IFS= read -r -d '' model
+  IFS= read -r -d '' dir
+  IFS= read -r -d '' pct
+  IFS= read -r -d '' ctx
+  IFS= read -r -d '' used
+  IFS= read -r -d '' cost_fmt
+  IFS= read -r -d '' mins
+  IFS= read -r -d '' secs
+  IFS= read -r -d '' transcript_path
+  IFS= read -r -d '' session_id
+  IFS= read -r -d '' effort
+} < <("$JQ_BIN" -j '
+def text: if type == "string" then gsub("\u0000"; "") else "" end;
+def line_text: text | gsub("[\r\n]"; " ");
+def num($fallback): if type == "number" then . else $fallback end;
+def clamp0: if . < 0 then 0 else . end;
+. as $d
+| ($d.model.display_name | line_text | gsub("^\\s+|\\s+$"; "")) as $model_raw
+| (if $model_raw == "" then "unknown" else $model_raw end) as $model
+| ($d.workspace.current_dir | line_text) as $dir_ws
+| ($d.cwd | line_text) as $dir_cwd
+| (if $dir_ws != "" then $dir_ws else $dir_cwd end) as $dir
+| (($d.context_window.used_percentage // 0) | num(0) | floor | clamp0) as $pct
+| (($d.context_window.context_window_size // 200000) | num(200000) | floor) as $ctx_raw
+| (if $ctx_raw < 0 then 200000 else $ctx_raw end) as $ctx
+| (((($d.context_window.total_input_tokens // 0) | num(0)) + (($d.context_window.total_output_tokens // 0) | num(0))) | floor | clamp0) as $used
+| (($d.cost.total_cost_usd // 0) | num(0)) as $cost_raw
+| (if $cost_raw < 0 then 0 else $cost_raw end) as $cost
+| (($d.cost.total_duration_ms // 0) | num(0) | floor | clamp0) as $duration
+| (($cost * 100) | round) as $cents
+| (($cents / 100) | floor) as $cost_int
+| (($cents % 100) | floor) as $cost_frac
+| (($duration / 60000) | floor | tostring) as $mins
+| ((($duration % 60000) / 1000) | floor | tostring) as $secs
+| ($d.transcript_path | text) as $transcript
+| ($d.session_id | text) as $session
+| ($d.effort.level | line_text | gsub("^\\s+|\\s+$"; "")) as $effort
+| [
+    $model,
+    $dir,
+    ($pct | tostring),
+    ($ctx | tostring),
+    ($used | tostring),
+    "\($cost_int).\(if $cost_frac < 10 then "0" else "" end)\($cost_frac)",
+    $mins,
+    $secs,
+    $transcript,
+    $session,
+    $effort
+  ]
+| map(tostring + "\u0000")
+| add
+' <<< "$input" 2>/dev/null)
+
+[ -n "$model" ] || model="unknown"
+[ -n "$cost_fmt" ] || cost_fmt="0.00"
+case "$pct" in ''|*[!0-9]*) pct=0 ;; esac
+case "$ctx" in ''|*[!0-9]*) ctx=200000 ;; esac
+case "$used" in ''|*[!0-9]*) used=0 ;; esac
+case "$mins" in ''|*[!0-9]*) mins=0 ;; esac
+case "$secs" in ''|*[!0-9]*) secs=0 ;; esac
+if [ -z "$dir" ]; then
+  dir=$PWD
+fi
+
+ESC=$'\033'
+RESET="${ESC}[0m"
+CYAN="${ESC}[36m"
+MAGENTA="${ESC}[35m"
+GREEN="${ESC}[32m"
+YELLOW="${ESC}[33m"
+RED="${ESC}[31m"
+DIM="${ESC}[2m"
+
+folder=$dir
+while [ "${folder%/}" != "$folder" ] && [ "$folder" != "/" ]; do
+  folder=${folder%/}
+done
+folder=${folder##*/}
+[ -n "$folder" ] || folder="/"
+
+compact_tokens() {
+  local n=$1 major minor
+  if [ "$n" -ge 1000000 ]; then
+    major=$((n / 1000000))
+    minor=$(( (n % 1000000) / 100000 ))
+    if [ "$minor" -eq 0 ]; then
+      printf '%sM' "$major"
+    else
+      printf '%s.%sM' "$major" "$minor"
+    fi
+  elif [ "$n" -ge 1000 ]; then
+    major=$((n / 1000))
+    minor=$(( (n % 1000) / 100 ))
+    if [ "$minor" -eq 0 ]; then
+      printf '%sK' "$major"
+    else
+      printf '%s.%sK' "$major" "$minor"
+    fi
+  else
+    printf '%s' "$n"
+  fi
+}
+
+ctx_label=$(compact_tokens "$ctx")
+used_label=$(compact_tokens "$used")
+
+# 5-second on-disk caches. The sub-agent cache is keyed by session_id.
+cache_root=${TMPDIR:-/tmp}
+cache_root=${cache_root%/}
+[ -n "$cache_root" ] || cache_root=/tmp
+cache_dir="$cache_root/claude-statusline-${UID:-0}"
+cache_enabled=1
+mkdir -p "$cache_dir" 2>/dev/null && chmod 700 "$cache_dir" 2>/dev/null || cache_enabled=0
+
+cache_is_fresh() {
+  local file=$1 mtime age now
+  [ -f "$file" ] || return 1
+  mtime=$(stat -c %Y "$file" 2>/dev/null)
+  case "$mtime" in
+    ''|*[!0-9]*) mtime=$(stat -f %m "$file" 2>/dev/null) ;;
+  esac
+  case "$mtime" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  now=$(date +%s 2>/dev/null)
+  case "$now" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  age=$((now - mtime))
+  [ "$age" -ge 0 ] && [ "$age" -lt 5 ]
+}
+
+cache_write() {
+  local file=$1 value=$2 tmp
+  [ -n "$file" ] || return 1
+  tmp="${file}.$$"
+  if printf '%s' "$value" > "$tmp" 2>/dev/null && mv -f "$tmp" "$file" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null
+  return 1
+}
+
+branch=""
+branch_cache=""
+if [ "$cache_enabled" = "1" ]; then
+  branch_key=$(printf '%s' "$dir" | cksum 2>/dev/null | awk '{print $1}')
+  case "$branch_key" in
+    ''|*[!0-9]*) branch_key="" ;;
+  esac
+  if [ -n "$branch_key" ]; then
+    branch_cache="$cache_dir/branch-$branch_key"
+  fi
+fi
+if [ -n "$branch_cache" ] && cache_is_fresh "$branch_cache"; then
+  branch=$(cat "$branch_cache" 2>/dev/null || true)
+else
+  branch=$(git -C "$dir" branch --show-current 2>/dev/null || true)
+  if [ -n "$branch_cache" ]; then
+    cache_write "$branch_cache" "$branch"
+  fi
+fi
+
+sub_summary=""
+if [ -n "$transcript_path" ]; then
+  sub_dir="${transcript_path%.jsonl}/subagents"
+  sub_cache=""
+  if [ "$cache_enabled" = "1" ] && [ -n "$session_id" ]; then
+    safe_session=$(printf '%s' "$session_id" | tr -c 'A-Za-z0-9._-' '_' 2>/dev/null)
+    if [ -n "$safe_session" ]; then
+      sub_cache="$cache_dir/subagents-$safe_session"
+    fi
+  fi
+  if [ -n "$sub_cache" ] && cache_is_fresh "$sub_cache"; then
+    sub_summary=$(cat "$sub_cache" 2>/dev/null || true)
+  else
+    if [ -d "$sub_dir" ] && command -v python3 >/dev/null 2>&1; then
+      sub_summary=$(python3 - "$sub_dir" <<'PY' 2>/dev/null
+import json, os, sys
+
+def tokens_in(usage):
+    total = 0
+    if isinstance(usage, dict):
+        for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"):
+            value = usage.get(key, 0)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                total += int(value)
+    return total
+
+directory = sys.argv[1]
+families = {}
+try:
+    paths = [entry.path for entry in os.scandir(directory) if entry.name.endswith(".jsonl") and entry.is_file()]
+except OSError:
+    paths = []
+for path in paths:
+    last_model = None
+    total = 0
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except Exception:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                message = entry.get("message")
+                if not isinstance(message, dict):
+                    continue
+                model = message.get("model")
+                if not isinstance(model, str) or not model:
+                    continue
+                if entry.get("type") != "assistant" and message.get("role") != "assistant":
+                    continue
+                last_model = model
+                total += tokens_in(message.get("usage"))
+    except Exception:
+        continue
+    if last_model is None:
+        continue
+    lowered = last_model.lower()
+    if "opus" in lowered:
+        family = "Opus"
+    elif "sonnet" in lowered:
+        family = "Sonnet"
+    elif "haiku" in lowered:
+        family = "Haiku"
+    else:
+        family = last_model
+    count, summed = families.get(family, (0, 0))
+    families[family] = (count + 1, summed + total)
+
+parts = []
+for family in sorted(families, key=lambda name: name.lower()):
+    count, summed = families[family]
+    amount = f"{summed / 1000:.1f}K tok" if summed >= 1000 else f"{summed} tok"
+    parts.append(f"{family} x{count} ({amount})")
+
+if parts:
+    sys.stdout.buffer.write(("↳ sub-agents: " + ", ".join(parts)).encode("utf-8", "replace") + b"\n")
+PY
+)
+    fi
+    if [ -n "$sub_cache" ]; then
+      cache_write "$sub_cache" "$sub_summary"
+    fi
+  fi
+fi
+
+warn=""
+if [ "$ctx" -ne 200000 ] && [ "$ctx" -ne 1000000 ]; then
+  warn="${YELLOW} non-default model${RESET}"
+fi
+
+if [ "$pct" -ge 90 ]; then
+  bar_color=$RED
+elif [ "$pct" -ge 70 ]; then
+  bar_color=$YELLOW
+else
+  bar_color=$GREEN
+fi
+bar_pct=$pct
+if [ "$bar_pct" -gt 100 ]; then
+  bar_pct=100
+fi
+filled=$((bar_pct * 10 / 100))
+if [ "$filled" -gt 10 ]; then
+  filled=10
+fi
+if [ "$filled" -lt 0 ]; then
+  filled=0
+fi
+bar=""
+i=0
+while [ "$i" -lt 10 ]; do
+  if [ "$i" -lt "$filled" ]; then
+    bar="${bar}█"
+  else
+    bar="${bar}░"
+  fi
+  i=$((i + 1))
+done
+
+printf '%s[%s]%s' "$CYAN" "$model" "$RESET"
+if [ -n "$effort" ]; then
+  printf ' %s󰧑 %s%s' "$MAGENTA" "$effort" "$RESET"
+fi
+printf '  %s' "$folder"
+if [ -n "$branch" ]; then
+  printf ' |  %s' "$branch"
+fi
+printf '\n'
+
+printf '%s%s%s %s%% %s/%s | %s$%s%s |   %sm %ss' "$bar_color" "$bar" "$RESET" "$pct" "$used_label" "$ctx_label" "$YELLOW" "$cost_fmt" "$RESET" "$mins" "$secs"
+if [ -n "$warn" ]; then
+  printf ' | %s' "$warn"
+fi
+printf '\n'
+
+if [ -n "$sub_summary" ]; then
+  printf '%s%s%s\n' "$DIM" "$sub_summary" "$RESET"
+fi
+
+exit 0

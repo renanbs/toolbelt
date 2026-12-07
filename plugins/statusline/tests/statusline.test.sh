@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Status-line tests. Run from the repository root or from this directory.
+set -u
+
+SCRIPT=${SCRIPT:-"$(cd "$(dirname "$0")/.." && pwd)/statusline.sh"}
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/statusline-test.XXXXXX")
+export TMPDIR="$WORK/cache"
+mkdir -p "$TMPDIR"
+export GIT_CEILING_DIRECTORIES="$WORK"
+cleanup() { [ "${KEEP:-0}" = "1" ] || rm -rf "$WORK"; }
+trap cleanup EXIT
+
+pass=0; fail=0
+ESC=$'\033'
+RESET="${ESC}[0m"; CYAN="${ESC}[36m"; GREEN="${ESC}[32m"; YELLOW="${ESC}[33m"; RED="${ESC}[31m"; MAGENTA="${ESC}[35m"; DIM="${ESC}[2m"
+
+render() {
+  local s=$1
+  s=${s//"$CYAN"/[cyan]}; s=${s//"$GREEN"/[green]}; s=${s//"$YELLOW"/[yellow]}
+  s=${s//"$RED"/[red]}; s=${s//"$MAGENTA"/[magenta]}; s=${s//"$DIM"/[dim]}; s=${s//"$RESET"/[reset]}
+  printf '%s\n' "$s"
+}
+
+check() {
+  local name=$1 payload=$2 expected=$3 cwd=$4 actual rc
+  actual=$(cd "$cwd" && "$SCRIPT" < "$payload"); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'FAIL %s: exit %s\n' "$name" "$rc"; fail=$((fail + 1)); return
+  fi
+  if [ "$actual" = "$expected" ]; then
+    printf 'PASS %s\n' "$name"; pass=$((pass + 1))
+  else
+    printf 'FAIL %s: output mismatch\n' "$name"
+    printf -- '--- expected ---\n'; render "$expected"
+    printf -- '--- actual ---\n'; render "$actual"
+    fail=$((fail + 1))
+  fi
+}
+
+mk_payload() {
+  local out=$1 model=$2 dir=$3 pct=$4 ctx=$5 used=$6 cost=$7 dur=$8 tp=$9 sid=${10} effort=${11}
+  python3 - "$out" "$model" "$dir" "$pct" "$ctx" "$used" "$cost" "$dur" "$tp" "$sid" "$effort" <<'PY'
+import json, sys
+out, model, directory, pct, ctx, used, cost, dur, tp, sid, effort = sys.argv[1:]
+with open(out, "w", encoding="utf-8") as handle:
+    json.dump({
+        "model": {"display_name": model},
+        "workspace": {"current_dir": directory},
+        "context_window": {
+            "used_percentage": float(pct),
+            "context_window_size": int(ctx),
+            "total_input_tokens": int(used),
+            "total_output_tokens": 0,
+        },
+        "cost": {"total_cost_usd": float(cost), "total_duration_ms": int(dur)},
+        "transcript_path": tp,
+        "session_id": sid,
+        "effort": {"level": effort},
+    }, handle)
+PY
+}
+
+mkdir -p "$WORK/repo/sub" "$WORK/plain/dir3" "$WORK/plain/empty-dir" "$WORK/projects/-test"
+git -C "$WORK/repo" init -q -b feature/test
+touch "$WORK/projects/-test/s1.jsonl" "$WORK/projects/-test/s2.jsonl" "$WORK/projects/-test/s3.jsonl"
+
+p1="$WORK/p1.json"
+mk_payload "$p1" "Opus" "$WORK/repo/sub" 20.9 200000 40000 1.234 70000 "$WORK/projects/-test/s1.jsonl" "s1" "high"
+exp1="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  feature/test
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+
+p2="$WORK/p2.json"
+mk_payload "$p2" "Sonnet" "$WORK/repo/sub" 75 1000000 750000 2.5 125000 "$WORK/projects/-test/s2.jsonl" "s2" "xhigh"
+exp2="${CYAN}[Sonnet]${RESET} ${MAGENTA}󰧑 xhigh${RESET}  sub |  feature/test
+${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${RESET} |   2m 5s"
+
+p3="$WORK/p3.json"
+mk_payload "$p3" "Opus" "$WORK/plain/dir3" 95 500000 475000 0.5 61000 "$WORK/projects/-test/s3.jsonl" "s3" "max"
+exp3="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
+${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s | ${YELLOW} non-default model${RESET}"
+
+s4dir="$WORK/projects/-test/s4"
+mkdir -p "$s4dir/subagents"
+touch "$WORK/projects/-test/s4.jsonl"
+cat > "$s4dir/subagents/agent-opus.jsonl" <<'EOF'
+{"type":"assistant","message":{"role":"assistant","model":"claude-opus-4-1","usage":{"input_tokens":10000,"output_tokens":2000,"cache_creation_input_tokens":300,"cache_read_input_tokens":45}}}
+{"type":"assistant","message":{"role":"assistant","model":"claude-opus-4-5","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+EOF
+cat > "$s4dir/subagents/agent-haiku.jsonl" <<'EOF'
+{"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":800,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+EOF
+p4="$WORK/p4.json"
+mk_payload "$p4" "Opus" "$WORK/repo/sub" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s4.jsonl" "s4" "low"
+exp4="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  sub |  feature/test
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${DIM}↳ sub-agents: Haiku x1 (800 tok), Opus x1 (12.3K tok)${RESET}"
+
+printf '{}\n' > "$WORK/p5.json"
+exp5="${CYAN}[unknown]${RESET}  empty-dir
+${GREEN}░░░░░░░░░░${RESET} 0% 0/200K | ${YELLOW}\$0.00${RESET} |   0m 0s"
+
+p5b="$WORK/p5b.json"
+python3 - "$p5b" "$WORK/plain/dir3" <<'PY'
+import json, sys
+out, directory = sys.argv[1:]
+with open(out, "w", encoding="utf-8") as handle:
+    json.dump({"cwd": directory, "model": {"display_name": "Haiku"}, "transcript_path": "", "session_id": "s5b", "effort": {"level": None}}, handle)
+PY
+exp5b="${CYAN}[Haiku]${RESET}  dir3
+${GREEN}░░░░░░░░░░${RESET} 0% 0/200K | ${YELLOW}\$0.00${RESET} |   0m 0s"
+
+p7="$WORK/p7.json"
+mk_payload "$p7" "Opus" "$WORK/plain/dir3" 50 128000 64000 0.1 10000 "$WORK/projects/-test/s7.jsonl" "s7" "medium"
+exp7="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
+${GREEN}█████░░░░░${RESET} 50% 64K/128K | ${YELLOW}\$0.10${RESET} |   0m 10s | ${YELLOW} non-default model${RESET}"
+
+p8="$WORK/p8.json"
+mk_payload "$p8" "Opus" "$WORK/plain/dir3" 50 1500000 750000 0.1 10000 "$WORK/projects/-test/s8.jsonl" "s8" "medium"
+exp8="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
+${GREEN}█████░░░░░${RESET} 50% 750K/1.5M | ${YELLOW}\$0.10${RESET} |   0m 10s | ${YELLOW} non-default model${RESET}"
+
+p9="$WORK/p9.json"
+mk_payload "$p9" "Opus" "$WORK/plain/dir3" 6.2 200000 12345 0.05 5000 "$WORK/projects/-test/s9.jsonl" "s9" "low"
+exp9="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
+${GREEN}░░░░░░░░░░${RESET} 6% 12.3K/200K | ${YELLOW}\$0.05${RESET} |   0m 5s"
+
+check "1. 20.9% / 40K / 200K / git" "$p1" "$exp1" "$WORK/repo/sub"
+check "2. 75% / 750K / 1M: silent" "$p2" "$exp2" "$WORK/repo/sub"
+check "3. 95% / 475K / 500K: warning" "$p3" "$exp3" "$WORK"
+check "4. subagents / 40K / 200K" "$p4" "$exp4" "$WORK/repo/sub"
+check "5. {} -> 0/200K" "$WORK/p5.json" "$exp5" "$WORK/plain/empty-dir"
+check "6. .cwd -> 0/200K" "$p5b" "$exp5b" "$WORK"
+check "7. 64K/128K" "$p7" "$exp7" "$WORK"
+check "8. 750K/1.5M" "$p8" "$exp8" "$WORK"
+check "9. 12.3K decimal" "$p9" "$exp9" "$WORK"
+
+if locale -a 2>/dev/null | grep -qi '^pt_BR'; then
+  saved_lc_all=${LC_ALL-}
+  export LC_ALL=pt_BR.utf8
+  check "10. locale pt_BR: dot cost + compact tokens" "$p1" "$exp1" "$WORK/repo/sub"
+  if [ -n "$saved_lc_all" ]; then export LC_ALL="$saved_lc_all"; else unset LC_ALL; fi
+else
+  printf 'SKIP 10. locale pt_BR not installed\n'
+fi
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ] || exit 1
+exit 0
