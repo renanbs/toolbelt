@@ -2,13 +2,23 @@
 
 A small personal Claude Code toolbox. The first plugin is **statusline**.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-light.png">
+    <img src="assets/statusline-light.png" alt="Toolbelt status line: Opus max, folder toolbelt, branch main; 95% context 475K/500K, $0.50, 1m 1s, non-default warning; sub-agents Haiku and Opus" width="100%">
+  </picture>
+</p>
+
 ## Status line
 
-```text
-[Opus] 󰧑 high  sub |  feature/test
-█████████░ 95% 475K/500K | $0.50 |   1m 1s |  non-default model
-↳ sub-agents: Haiku x1 (800 tok), Opus x1 (12.3K tok)
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-1m-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-1m-light.png">
+    <img src="assets/statusline-1m-light.png" alt="Toolbelt status line: Sonnet xhigh, folder plugins, branch main; 75% context 750K/1M, $2.50, 2m 5s, no warning" width="100%">
+  </picture>
+</p>
 
 It shows:
 
