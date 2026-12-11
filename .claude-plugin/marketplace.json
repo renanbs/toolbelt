@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "statusline",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "./plugins/statusline",
       "description": "Status line with context usage, cost, duration, effort, and sub-agent summary; Nerd Font or ASCII icons."
     }

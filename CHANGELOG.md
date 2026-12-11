@@ -2,6 +2,20 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- `/statusline:uninstall` command and a safe uninstaller that only removes a statusLine pointing at the Toolbelt script.
+- Uninstaller test suite.
+- Cache and stat coverage: branch/subagent cache hits, 5-second expiry, session separation, and the `stat -f` fallback.
+- README badges and a troubleshooting section.
+
+### Changed
+
+- Status-line tests expanded to 21 checks.
+- `make test` now runs the status-line, installer, and uninstaller suites.
+
 ## [0.2.0] - 2026-12-11
 
 ### Fixed

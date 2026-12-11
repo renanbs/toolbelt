@@ -1,5 +1,8 @@
 # Toolbelt
 
+[![Version](https://img.shields.io/github/v/release/renanbs/toolbelt?label=version)](https://github.com/renanbs/toolbelt/releases)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 A small personal Claude Code toolbox. The first plugin is **statusline**.
 
 <p align="center">
@@ -77,11 +80,28 @@ The installed `statusLine` includes `refreshInterval: 5`. The status line reads:
 
 Set these in the shell that launches Claude Code, or in the `statusLine` command.
 
+## Troubleshooting
+
+- **Status line not visible:** check `jq -r '.statusLine' ~/.claude/settings.json`; run `/statusline:install`; Claude Code reloads settings automatically. Ensure `jq` and `python3` are on `PATH`.
+- **Icons render as boxes:** use a Nerd Font or set `TOOLBELT_ICONS=ascii`.
+- **No colors:** `NO_COLOR` is set; unset it or set `NO_COLOR=` in the statusLine command.
+- **Sub-agent line missing:** the session may have no sub-agent transcripts yet, or the 5-second cache has not expired; the transcript layout is best-effort.
+- **1M context has no warning:** default behavior; set `TOOLBELT_WARN_1M=1`.
+- **Different config directory:** set `CLAUDE_CONFIG_DIR`; the installer, command, and uninstaller use it.
+- **Old statusLine was replaced:** restore the newest `settings.json.bak-*` backup.
+
 ## Uninstall
 
-Restore the settings backup created by the installer, or remove the `statusLine`
-key from `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json`, then delete
-`${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh`.
+Run:
+
+```text
+/statusline:uninstall
+```
+
+It only removes the statusLine if it points to the Toolbelt script, backs up
+`settings.json`, and deletes `statusline-toolbelt.sh`. To do it manually, remove
+the `statusLine` key from `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` and
+delete `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh`.
 
 ## Development
 
@@ -90,6 +110,8 @@ Run the manual test suites:
 ```bash
 make test
 ```
+
+This runs the status-line, installer, and uninstaller tests.
 
 Validate manifests and shell syntax:
 

@@ -42,6 +42,17 @@ check() {
   fi
 }
 
+old_touch() {
+  local file=$1 stamp
+  if stamp=$(date -d '6 seconds ago' +%Y%m%d%H%M.%S 2>/dev/null); then
+    touch -t "$stamp" "$file"
+  elif stamp=$(date -v-6S +%Y%m%d%H%M.%S 2>/dev/null); then
+    touch -t "$stamp" "$file"
+  else
+    return 1
+  fi
+}
+
 mk_payload() {
   local out=$1 model=$2 dir=$3 pct=$4 ctx=$5 used=$6 cost=$7 dur=$8 tp=$9 sid=${10} effort=${11}
   python3 - "$out" "$model" "$dir" "$pct" "$ctx" "$used" "$cost" "$dur" "$tp" "$sid" "$effort" <<'PY'
@@ -130,6 +141,38 @@ mk_payload "$p9" "Opus" "$WORK/plain/dir3" 6.2 200000 12345 0.05 5000 "$WORK/pro
 exp9="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
 ${GREEN}░░░░░░░░░░${RESET} 6% 12.3K/200K | ${YELLOW}\$0.05${RESET} |   0m 5s"
 
+s10dir="$WORK/projects/-test/s10"
+mkdir -p "$s10dir/subagents"
+touch "$WORK/projects/-test/s10.jsonl"
+cat > "$s10dir/subagents/agent-opus.jsonl" <<'EOF'
+{"type":"assistant","message":{"role":"assistant","model":"claude-opus-4-5","usage":{"input_tokens":10000,"output_tokens":2000,"cache_creation_input_tokens":300,"cache_read_input_tokens":45}}}
+EOF
+cat > "$s10dir/subagents/agent-haiku.jsonl" <<'EOF'
+{"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":800,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+EOF
+
+s11dir="$WORK/projects/-test/s11"
+mkdir -p "$s11dir/subagents"
+touch "$WORK/projects/-test/s11.jsonl"
+cat > "$s11dir/subagents/agent-sonnet.jsonl" <<'EOF'
+{"type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","usage":{"input_tokens":2000,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+EOF
+
+p10="$WORK/p10.json"
+mk_payload "$p10" "Opus" "$WORK/plain/dir3" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s10.jsonl" "s10" "low"
+exp_p10_800="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${DIM}↳ sub-agents: Haiku x1 (800 tok), Opus x1 (12.3K tok)${RESET}"
+exp_p10_900="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${DIM}↳ sub-agents: Haiku x1 (900.0K tok), Opus x1 (12.3K tok)${RESET}"
+
+p11="$WORK/p11.json"
+mk_payload "$p11" "Opus" "$WORK/plain/dir3" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s11.jsonl" "s11" "low"
+exp_p11="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${DIM}↳ sub-agents: Sonnet x1 (2.0K tok)${RESET}"
+
 check "1. 20.9% / 40K / 200K / git" "$p1" "$exp1" "$WORK/repo/sub"
 check "2. 75% / 750K / 1M: silent" "$p2" "$exp2" "$WORK/repo/sub"
 check "3. 95% / 475K / 500K: warning" "$p3" "$exp3" "$WORK"
@@ -166,6 +209,50 @@ exp_1m_warn="${CYAN}[Sonnet]${RESET} ${MAGENTA}󰧑 xhigh${RESET}  sub |  
 ${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${RESET} |   2m 5s | ${YELLOW} 1M context${RESET}"
 check "13. 1M opt-in warning" "$p2" "$exp_1m_warn" "$WORK/repo/sub"
 unset TOOLBELT_WARN_1M
+
+cache_dir="$TMPDIR/claude-statusline-$(id -u)"
+branch_key=$(printf '%s' "$WORK/repo/sub" | cksum | awk '{print $1}')
+branch_cache="$cache_dir/branch-$branch_key"
+
+exp1_cache="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+check "14. branch cache warm" "$p1" "$exp1" "$WORK/repo/sub"
+git -C "$WORK/repo" checkout -q -b cache-branch
+check "14b. branch cache hit" "$p1" "$exp1" "$WORK/repo/sub"
+if old_touch "$branch_cache"; then
+  check "14c. branch cache expiry" "$p1" "$exp1_cache" "$WORK/repo/sub"
+else
+  bad "cannot age branch cache"
+fi
+
+check "15. subagent cache warm" "$p10" "$exp_p10_800" "$WORK"
+cat > "$s10dir/subagents/agent-haiku.jsonl" <<'EOF'
+{"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":900000,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+EOF
+check "15b. subagent cache hit" "$p10" "$exp_p10_800" "$WORK"
+sub_cache="$cache_dir/subagents-s10"
+if old_touch "$sub_cache"; then
+  check "15c. subagent cache expiry" "$p10" "$exp_p10_900" "$WORK"
+else
+  bad "cannot age subagent cache"
+fi
+check "16. session separation" "$p11" "$exp_p11" "$WORK"
+
+stat_bin=$(command -v stat)
+mkdir -p "$WORK/fakebin"
+cat > "$WORK/fakebin/stat" <<EOF
+#!/bin/sh
+if [ "\$1" = "-f" ] && [ "\$2" = "%m" ] && [ -n "\$3" ]; then
+  "$stat_bin" -c %Y "\$3" 2>/dev/null || "$stat_bin" -f %m "\$3"
+  exit \$?
+fi
+exit 1
+EOF
+chmod +x "$WORK/fakebin/stat"
+old_path=$PATH
+PATH="$WORK/fakebin:$PATH"
+check "17. stat -f fallback" "$p10" "$exp_p10_900" "$WORK"
+PATH=$old_path
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
