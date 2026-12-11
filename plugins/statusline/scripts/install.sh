@@ -4,9 +4,7 @@ set -u
 
 PLUGIN_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SOURCE="$PLUGIN_ROOT/statusline.sh"
-TARGET="$HOME/.claude/statusline-toolbelt.sh"
-SETTINGS="$HOME/.claude/settings.json"
-COMMAND="$TARGET"
+CONFIG_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -14,7 +12,11 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 [ -f "$SOURCE" ] || die "statusline.sh not found at $SOURCE"
 command -v jq >/dev/null 2>&1 || die "jq is required (install jq first)"
 command -v python3 >/dev/null 2>&1 || die "python3 is required"
-[ -d "$HOME/.claude" ] || mkdir -p "$HOME/.claude" || die "cannot create $HOME/.claude"
+mkdir -p "$CONFIG_DIR" 2>/dev/null || die "cannot create $CONFIG_DIR"
+CONFIG_DIR=$(cd "$CONFIG_DIR" && pwd) || die "cannot resolve $CONFIG_DIR"
+TARGET="$CONFIG_DIR/statusline-toolbelt.sh"
+SETTINGS="$CONFIG_DIR/settings.json"
+COMMAND="$TARGET"
 
 if [ -f "$SETTINGS" ]; then
   jq empty "$SETTINGS" 2>/dev/null || die "invalid JSON in $SETTINGS"
@@ -58,9 +60,9 @@ chmod 755 "$TARGET" || die "cannot chmod $TARGET"
 
 tmp="$SETTINGS.tmp.$$"
 if [ -f "$SETTINGS" ]; then
-  jq --arg cmd "$COMMAND" '.statusLine = {"type":"command","command":$cmd,"padding":1}' "$SETTINGS" > "$tmp" || { rm -f "$tmp"; die "jq merge failed"; }
+  jq --arg cmd "$COMMAND" '.statusLine = {"type":"command","command":$cmd,"padding":1,"refreshInterval":5}' "$SETTINGS" > "$tmp" || { rm -f "$tmp"; die "jq merge failed"; }
 else
-  jq -n --arg cmd "$COMMAND" '.statusLine = {"type":"command","command":$cmd,"padding":1}' > "$tmp" || { rm -f "$tmp"; die "jq create failed"; }
+  jq -n --arg cmd "$COMMAND" '.statusLine = {"type":"command","command":$cmd,"padding":1,"refreshInterval":5}' > "$tmp" || { rm -f "$tmp"; die "jq create failed"; }
 fi
 jq empty "$tmp" 2>/dev/null || { rm -f "$tmp"; die "generated settings are invalid"; }
 chmod 644 "$tmp" 2>/dev/null || true

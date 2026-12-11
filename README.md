@@ -25,10 +25,11 @@ It shows:
 - model, reasoning effort, current folder, and git branch;
 - context bar, used percentage, used tokens, and context window;
 - session cost and duration;
-- a non-default context warning (1M is intentionally silent);
+- a non-default context warning (1M is silent by default; `TOOLBELT_WARN_1M=1` opts in);
 - a dim sub-agent summary grouped by model family.
 
-The icons use a Nerd Font (JetBrainsMono NF works well). Without one, the glyphs show as boxes.
+The default icons use a Nerd Font (JetBrainsMono NF works well). Set
+`TOOLBELT_ICONS=ascii` for text labels if you do not have one.
 
 ## Install
 
@@ -39,16 +40,20 @@ The icons use a Nerd Font (JetBrainsMono NF works well). Without one, the glyphs
 ```
 
 `/statusline:install` shows the current `statusLine` first, asks before replacing a
-different one, backs up `~/.claude/settings.json`, copies the script to
-`~/.claude/statusline-toolbelt.sh`, and merges:
+different one, backs up `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json`, copies the
+script to `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh`, and merges:
 
 ```json
 {
   "type": "command",
   "command": "/home/<you>/.claude/statusline-toolbelt.sh",
-  "padding": 1
+  "padding": 1,
+  "refreshInterval": 5
 }
 ```
+
+`CLAUDE_CONFIG_DIR` is honored; when set, the installer uses that directory
+instead of `~/.claude`.
 
 ## Requirements
 
@@ -56,25 +61,43 @@ different one, backs up `~/.claude/settings.json`, copies the script to
 - `jq`
 - `python3`
 - `git` (optional; the branch segment is omitted outside a repository)
-- a Nerd Font for the icons
+- a Nerd Font for the default icons (optional with `TOOLBELT_ICONS=ascii`)
 
 The script runs locally. It reads the status-line JSON from stdin and, for the
 sub-agent line, the session's local sub-agent transcripts. It makes no network
 requests.
 
+## Configuration
+
+The installed `statusLine` includes `refreshInterval: 5`. The status line reads:
+
+- `TOOLBELT_ICONS=ascii` — text labels instead of Nerd Font glyphs.
+- `NO_COLOR=1` — disable ANSI colors.
+- `TOOLBELT_WARN_1M=1` — show the 1M context warning (silent by default).
+
+Set these in the shell that launches Claude Code, or in the `statusLine` command.
+
 ## Uninstall
 
 Restore the settings backup created by the installer, or remove the `statusLine`
-key from `~/.claude/settings.json`, then delete
-`~/.claude/statusline-toolbelt.sh`.
+key from `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json`, then delete
+`${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh`.
 
 ## Development
 
-Run the status-line tests against the plugin copy:
+Run the manual test suites:
 
 ```bash
-./plugins/statusline/tests/statusline.test.sh
+make test
 ```
+
+Validate manifests and shell syntax:
+
+```bash
+make validate
+```
+
+There is no CI; both targets are run manually.
 
 ## License
 

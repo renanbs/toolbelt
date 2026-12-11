@@ -2,6 +2,11 @@
 # Status-line tests. Run from the repository root or from this directory.
 set -u
 
+saved_no_color=${NO_COLOR-}
+saved_icons=${TOOLBELT_ICONS-}
+saved_warn_1m=${TOOLBELT_WARN_1M-}
+unset NO_COLOR TOOLBELT_ICONS TOOLBELT_WARN_1M
+
 SCRIPT=${SCRIPT:-"$(cd "$(dirname "$0")/.." && pwd)/statusline.sh"}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/statusline-test.XXXXXX")
 export TMPDIR="$WORK/cache"
@@ -83,8 +88,9 @@ s4dir="$WORK/projects/-test/s4"
 mkdir -p "$s4dir/subagents"
 touch "$WORK/projects/-test/s4.jsonl"
 cat > "$s4dir/subagents/agent-opus.jsonl" <<'EOF'
-{"type":"assistant","message":{"role":"assistant","model":"claude-opus-4-1","usage":{"input_tokens":10000,"output_tokens":2000,"cache_creation_input_tokens":300,"cache_read_input_tokens":45}}}
-{"type":"assistant","message":{"role":"assistant","model":"claude-opus-4-5","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"type":"assistant","message":{"id":"msg_opus_dup","role":"assistant","model":"claude-opus-4-1","usage":{"input_tokens":10000,"output_tokens":2000,"cache_creation_input_tokens":300,"cache_read_input_tokens":45}}}
+{"type":"assistant","message":{"id":"msg_opus_dup","role":"assistant","model":"claude-opus-4-1","usage":{"input_tokens":10000,"output_tokens":2000,"cache_creation_input_tokens":300,"cache_read_input_tokens":45}}}
+{"type":"assistant","message":{"id":"msg_opus_last","role":"assistant","model":"claude-opus-4-5","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
 EOF
 cat > "$s4dir/subagents/agent-haiku.jsonl" <<'EOF'
 {"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":800,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
@@ -142,6 +148,28 @@ if locale -a 2>/dev/null | grep -qi '^pt_BR'; then
 else
   printf 'SKIP 10. locale pt_BR not installed\n'
 fi
+
+export TOOLBELT_ICONS=ascii
+exp_ascii3="${CYAN}[Opus]${RESET} ${MAGENTA}effort: max${RESET} dir: dir3
+${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} | t:  1m 1s | ${YELLOW}! non-default model${RESET}"
+check "11. ascii icons" "$p3" "$exp_ascii3" "$WORK"
+
+export NO_COLOR=1
+exp_nocolor3="[Opus] effort: max dir: dir3
+█████████░ 95% 475K/500K | \$0.50 | t:  1m 1s | ! non-default model"
+check "12. NO_COLOR" "$p3" "$exp_nocolor3" "$WORK"
+unset NO_COLOR
+unset TOOLBELT_ICONS
+
+export TOOLBELT_WARN_1M=1
+exp_1m_warn="${CYAN}[Sonnet]${RESET} ${MAGENTA}󰧑 xhigh${RESET}  sub |  feature/test
+${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${RESET} |   2m 5s | ${YELLOW} 1M context${RESET}"
+check "13. 1M opt-in warning" "$p2" "$exp_1m_warn" "$WORK/repo/sub"
+unset TOOLBELT_WARN_1M
+
+if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
+if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
+if [ -n "$saved_warn_1m" ]; then export TOOLBELT_WARN_1M="$saved_warn_1m"; else unset TOOLBELT_WARN_1M; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

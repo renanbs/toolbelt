@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Custom Claude Code status line.
+# Toolbelt status line.
 # Reads the session JSON on stdin, prints up to three lines, and always exits 0.
+# TOOLBELT_ICONS=ascii|nerd (default nerd), NO_COLOR=1, TOOLBELT_WARN_1M=1.
 
 input=$(cat 2>/dev/null || true)
 trap 'exit 0' EXIT
@@ -88,13 +89,39 @@ if [ -z "$dir" ]; then
 fi
 
 ESC=$'\033'
-RESET="${ESC}[0m"
-CYAN="${ESC}[36m"
-MAGENTA="${ESC}[35m"
-GREEN="${ESC}[32m"
-YELLOW="${ESC}[33m"
-RED="${ESC}[31m"
-DIM="${ESC}[2m"
+if [ -n "${NO_COLOR:-}" ]; then
+  RESET=""
+  CYAN=""
+  MAGENTA=""
+  GREEN=""
+  YELLOW=""
+  RED=""
+  DIM=""
+else
+  RESET="${ESC}[0m"
+  CYAN="${ESC}[36m"
+  MAGENTA="${ESC}[35m"
+  GREEN="${ESC}[32m"
+  YELLOW="${ESC}[33m"
+  RED="${ESC}[31m"
+  DIM="${ESC}[2m"
+fi
+
+if [ "${TOOLBELT_ICONS:-nerd}" = "ascii" ]; then
+  ICON_FOLDER="dir:"
+  ICON_BRANCH="git:"
+  ICON_EFFORT="effort:"
+  ICON_TIMER="t:"
+  ICON_WARN="!"
+  ICON_SUB="->"
+else
+  ICON_FOLDER=""
+  ICON_BRANCH=""
+  ICON_EFFORT="󰧑"
+  ICON_TIMER=""
+  ICON_WARN=""
+  ICON_SUB="↳"
+fi
 
 folder=$dir
 while [ "${folder%/}" != "$folder" ] && [ "$folder" != "/" ]; do
@@ -220,7 +247,8 @@ except OSError:
     paths = []
 for path in paths:
     last_model = None
-    total = 0
+    by_id = {}
+    no_id_total = 0
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -242,11 +270,17 @@ for path in paths:
                 if entry.get("type") != "assistant" and message.get("role") != "assistant":
                     continue
                 last_model = model
-                total += tokens_in(message.get("usage"))
+                tokens = tokens_in(message.get("usage"))
+                message_id = message.get("id")
+                if isinstance(message_id, str) and message_id:
+                    by_id[message_id] = max(by_id.get(message_id, 0), tokens)
+                else:
+                    no_id_total += tokens
     except Exception:
         continue
     if last_model is None:
         continue
+    total = sum(by_id.values()) + no_id_total
     lowered = last_model.lower()
     if "opus" in lowered:
         family = "Opus"
@@ -276,9 +310,15 @@ PY
   fi
 fi
 
+if [ -n "$sub_summary" ] && [ "$ICON_SUB" != "↳" ]; then
+  sub_summary="${ICON_SUB} ${sub_summary#↳ }"
+fi
+
 warn=""
-if [ "$ctx" -ne 200000 ] && [ "$ctx" -ne 1000000 ]; then
-  warn="${YELLOW} non-default model${RESET}"
+if [ "${TOOLBELT_WARN_1M:-0}" = "1" ] && [ "$ctx" -eq 1000000 ]; then
+  warn="${YELLOW}${ICON_WARN} 1M context${RESET}"
+elif [ "$ctx" -ne 200000 ] && [ "$ctx" -ne 1000000 ]; then
+  warn="${YELLOW}${ICON_WARN} non-default model${RESET}"
 fi
 
 if [ "$pct" -ge 90 ]; then
@@ -312,15 +352,15 @@ done
 
 printf '%s[%s]%s' "$CYAN" "$model" "$RESET"
 if [ -n "$effort" ]; then
-  printf ' %s󰧑 %s%s' "$MAGENTA" "$effort" "$RESET"
+  printf ' %s%s %s%s' "$MAGENTA" "$ICON_EFFORT" "$effort" "$RESET"
 fi
-printf '  %s' "$folder"
+printf ' %s %s' "$ICON_FOLDER" "$folder"
 if [ -n "$branch" ]; then
-  printf ' |  %s' "$branch"
+  printf ' | %s %s' "$ICON_BRANCH" "$branch"
 fi
 printf '\n'
 
-printf '%s%s%s %s%% %s/%s | %s$%s%s |   %sm %ss' "$bar_color" "$bar" "$RESET" "$pct" "$used_label" "$ctx_label" "$YELLOW" "$cost_fmt" "$RESET" "$mins" "$secs"
+printf '%s%s%s %s%% %s/%s | %s$%s%s | %s  %sm %ss' "$bar_color" "$bar" "$RESET" "$pct" "$used_label" "$ctx_label" "$YELLOW" "$cost_fmt" "$RESET" "$ICON_TIMER" "$mins" "$secs"
 if [ -n "$warn" ]; then
   printf ' | %s' "$warn"
 fi
