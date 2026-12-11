@@ -22,15 +22,14 @@ assert_eq() {
 }
 
 new_home() {
-  local home
-  home=$(mktemp -d "${TMPDIR:-/tmp}/toolbelt-install.XXXXXX")
-  tmpdirs+=("$home")
-  mkdir -p "$home/tmp"
-  printf '%s\n' "$home"
+  NEW_HOME=$(mktemp -d "${TMPDIR:-/tmp}/toolbelt-install.XXXXXX")
+  tmpdirs+=("$NEW_HOME")
+  mkdir -p "$NEW_HOME/tmp"
 }
 
 # 1. Existing different statusLine, no confirmation, non-TTY.
-home=$(new_home)
+new_home
+home=$NEW_HOME
 config="$home/.claude"
 mkdir -p "$config"
 settings="$config/settings.json"
@@ -60,7 +59,8 @@ if find "$config" -maxdepth 1 -name 'settings.json.bak-*' | grep -q .; then ok "
 if printf '{}\n' | HOME="$home" TMPDIR="$home/tmp" "$target" >/dev/null 2>&1; then ok "installed script runs"; else bad "installed script runs"; fi
 
 # 3. No settings.json.
-home2=$(new_home)
+new_home
+home2=$NEW_HOME
 if HOME="$home2" TMPDIR="$home2/tmp" STATUSLINE_INSTALL_YES=1 bash "$INSTALLER" >/dev/null; then
   ok "creates settings when missing"
 else
@@ -83,7 +83,8 @@ if [ "$after_backups" -gt "$before_backups" ]; then ok "reinstall creates a new 
 assert_eq "$target" "$(jq -r '.statusLine.command // empty' "$settings")" "reinstall keeps target"
 
 # 5. CLAUDE_CONFIG_DIR.
-home3=$(new_home)
+new_home
+home3=$NEW_HOME
 custom="$home3/custom-config"
 if HOME="$home3" CLAUDE_CONFIG_DIR="$custom" TMPDIR="$home3/tmp" STATUSLINE_INSTALL_YES=1 bash "$INSTALLER" >/dev/null; then
   ok "installs with CLAUDE_CONFIG_DIR"
