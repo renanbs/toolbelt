@@ -9,7 +9,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-light.png">
-    <img src="assets/statusline-light.png" alt="Toolbelt status line: Opus max, folder toolbelt, branch main; 95% context 475K/500K, $0.50, 1m 1s, non-default warning; sub-agents Haiku and Opus" width="100%">
+    <img src="assets/statusline-light.png" alt="Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, non-default warning, sub-agents Haiku and Opus, rate limits 5h 42% and 7d 18% with reset countdowns" width="100%">
   </picture>
 </p>
 
@@ -25,14 +25,16 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 
 It shows:
 
-- model, reasoning effort, current folder, and git branch (with `*` when dirty);
+- model, reasoning effort, current folder, git branch (with `*N` for N dirty files), PR number, and worktree;
 - context bar, used percentage, used tokens, and context window;
 - session cost and duration;
 - a non-default context warning (1M is silent by default; `TOOLBELT_WARN_1M=1` opts in);
 - a dim sub-agent summary grouped by model family;
-- 5h/7d rate limits when the payload exposes `rate_limits`.
+- 5h/7d rate limits with reset countdowns when the payload exposes `rate_limits`.
 
-The status line prints up to four lines.
+The status line prints up to four lines. `COLUMNS` hides lower-priority segments
+on narrow terminals: rate limits below 100 columns, PR/worktree below 90, branch
+below 80, and effort/duration below 70.
 
 The default icons use a Nerd Font (JetBrainsMono NF works well). Set
 `TOOLBELT_ICONS=ascii` for text labels if you do not have one.
@@ -46,8 +48,10 @@ The default icons use a Nerd Font (JetBrainsMono NF works well). Set
 ```
 
 `/statusline:install` shows the current `statusLine` first, asks before replacing a
-different one, backs up `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json`, copies the
-script to `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh`, and merges:
+different one, backs up `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` and the
+previous status-line script, smoke-tests the new script in a temp file, and only
+then moves it into place. It copies the script to
+`${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh` and merges:
 
 ```json
 {
@@ -75,27 +79,61 @@ requests.
 
 ## Configuration
 
-The installed `statusLine` includes `refreshInterval: 5`. The status line reads:
+The status line reads `~/.config/toolbelt/statusline.conf` by default. Set
+`TOOLBELT_CONFIG` to use another file; `XDG_CONFIG_HOME` is honored. Environment
+variables override the file.
+
+```ini
+icons=nerd
+segments=effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits
+git_dirty=1
+warn_1m=0
+color=auto
+```
+
+- `icons=nerd|ascii` — Nerd Font glyphs or text labels.
+- `segments=...` — comma-separated segments. The default is `effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits`.
+- `git_dirty=0|1` — show `*N` for N dirty files.
+- `warn_1m=0|1` — opt in to the 1M context warning.
+- `color=auto|never` — `never` is the same as `NO_COLOR=1`.
+
+Environment overrides:
 
 - `TOOLBELT_ICONS=ascii` — text labels instead of Nerd Font glyphs.
 - `NO_COLOR=1` — disable ANSI colors.
 - `TOOLBELT_WARN_1M=1` — show the 1M context warning (silent by default).
-- `TOOLBELT_SEGMENTS=context,cost,duration` — comma-separated segments to show. The default is `effort,folder,branch,context,cost,duration,warning,subagents,rate_limits`.
-- `TOOLBELT_GIT_DIRTY=0` — hide the `*` dirty marker.
+- `TOOLBELT_SEGMENTS=context,cost,duration` — show only these segments.
+- `TOOLBELT_GIT_DIRTY=0` — hide the dirty marker.
+- `COLUMNS` — hide segments on narrow terminals (100/90/80/70 thresholds above).
 
-Set these in the shell that launches Claude Code, or in the `statusLine` command. The
-rate-limit line only appears when the payload includes `.rate_limits` and the
+The rate-limit line only appears when the payload includes `.rate_limits` and the
 `rate_limits` segment is enabled.
+
+## Doctor
+
+```text
+/statusline:doctor
+```
+
+Runs read-only checks for `settings.json`, the script, permissions, `jq`,
+`python3`, `git`, Nerd Fonts, the cache directory, and an empty payload. It does
+not change settings.
 
 ## Troubleshooting
 
-- **Status line not visible:** check `jq -r '.statusLine' ~/.claude/settings.json`; run `/statusline:install`; Claude Code reloads settings automatically. Ensure `jq` and `python3` are on `PATH`.
+- **Status line not visible:** run `/statusline:doctor`; it reports the broken
+  piece. Check `jq -r '.statusLine' ~/.claude/settings.json`; run
+  `/statusline:install`; Claude Code reloads settings automatically. Ensure `jq`
+  and `python3` are on `PATH`.
 - **Icons render as boxes:** use a Nerd Font or set `TOOLBELT_ICONS=ascii`.
 - **No colors:** `NO_COLOR` is set; unset it or set `NO_COLOR=` in the statusLine command.
 - **Sub-agent line missing:** the session may have no sub-agent transcripts yet, or the 5-second cache has not expired; the transcript layout is best-effort.
-- **Dirty `*` never appears:** `TOOLBELT_GIT_DIRTY=0` is set; the branch cache also has a 5-second TTL.
-- **Rate limits missing:** the payload may not include `rate_limits`, or the `rate_limits` segment is disabled in `TOOLBELT_SEGMENTS`.
-- **A segment is missing:** check `TOOLBELT_SEGMENTS`; its default includes all segments.
+- **Dirty `*N` never appears:** `TOOLBELT_GIT_DIRTY=0` or `git_dirty=0` is set; the branch cache also has a 5-second TTL.
+- **Rate limits missing:** the payload may not include `rate_limits`, the `rate_limits` segment is disabled, or `COLUMNS` is below 100.
+- **Reset countdown missing:** the payload has `used_percentage` but no `resets_at`.
+- **PR/worktree missing:** the payload lacks `.pr.number`/`.workspace.git_worktree`, or `COLUMNS` is below 90.
+- **A segment is missing:** check `TOOLBELT_SEGMENTS` or the config file, and `COLUMNS`; the default includes all segments.
+- **Config file ignored:** check `TOOLBELT_CONFIG`/`XDG_CONFIG_HOME`; environment variables win over the file.
 - **1M context has no warning:** default behavior; set `TOOLBELT_WARN_1M=1`.
 - **Different config directory:** set `CLAUDE_CONFIG_DIR`; the installer, command, and uninstaller use it.
 - **Old statusLine was replaced:** restore the newest `settings.json.bak-*` backup.
@@ -109,7 +147,8 @@ Run:
 ```
 
 It only removes the statusLine if it points to the Toolbelt script, backs up
-`settings.json`, and deletes `statusline-toolbelt.sh`. To do it manually, remove
+`settings.json`, and deletes `statusline-toolbelt.sh`. Script backups
+(`statusline-toolbelt.sh.bak-*`) are left in place. To do it manually, remove
 the `statusLine` key from `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` and
 delete `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline-toolbelt.sh`.
 
@@ -121,15 +160,24 @@ Run the manual test suites:
 make test
 ```
 
-This runs the status-line, installer, and uninstaller tests.
+This runs the status-line, installer, uninstaller, and doctor tests.
 
-Validate manifests and shell syntax:
+Validate manifests, shell syntax, and version agreement:
 
 ```bash
 make validate
 ```
 
-There is no CI; both targets are run manually.
+Cut a release manually (requires a `## [X.Y.Z]` changelog section, a clean
+`main`, and `gh`):
+
+```bash
+make release VERSION=0.5.0 NOTES=/tmp/notes.md
+```
+
+The helper bumps both manifests, runs tests and validation, commits, tags,
+pushes, and creates the GitHub release. There is no CI; both targets are run
+manually.
 
 ## License
 

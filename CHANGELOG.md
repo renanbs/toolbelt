@@ -2,6 +2,25 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [0.5.0] - 2026-12-11
+
+### Added
+
+- Config file at `~/.config/toolbelt/statusline.conf` (or `$TOOLBELT_CONFIG`); environment variables win.
+- `COLUMNS`-aware width: rate limits, PR/worktree, branch, and effort/duration hide on narrow terminals.
+- PR number and worktree segments.
+- Dirty marker now shows the number of changed files (`main*3`).
+- Rate-limit reset countdowns (`↻ 1h12m`) and a distinct hourglass icon.
+- `/statusline:doctor` and `scripts/doctor.sh`.
+- Atomic install with a script backup and smoke test.
+- Version consistency check and a manual `make release` helper.
+
+### Changed
+
+- Used tokens fall back to `current_usage` or the used percentage when totals are missing.
+- Sub-agent summaries ignore `<synthetic>` models.
+- Status-line tests expanded to 33 checks; the manual suite now runs 33 + 22 + 17 + 3 checks.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

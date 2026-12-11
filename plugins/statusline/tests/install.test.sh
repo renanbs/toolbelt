@@ -80,6 +80,7 @@ else
 fi
 after_backups=$(find "$config" -maxdepth 1 -name 'settings.json.bak-*' | wc -l | tr -d ' ')
 if [ "$after_backups" -gt "$before_backups" ]; then ok "reinstall creates a new backup"; else bad "reinstall creates a new backup"; fi
+if find "$config" -maxdepth 1 -name 'statusline-toolbelt.sh.bak-*' | grep -q .; then ok "reinstall backs up the script"; else bad "reinstall backs up the script"; fi
 assert_eq "$target" "$(jq -r '.statusLine.command // empty' "$settings")" "reinstall keeps target"
 
 # 5. CLAUDE_CONFIG_DIR.

@@ -1,12 +1,46 @@
 #!/usr/bin/env bash
 # Toolbelt status line.
 # Reads the session JSON on stdin, prints up to four lines, and always exits 0.
-# TOOLBELT_ICONS=ascii|nerd (default nerd), NO_COLOR=1, TOOLBELT_WARN_1M=1.
-# TOOLBELT_SEGMENTS=effort,folder,branch,context,cost,duration,warning,subagents,rate_limits.
-# TOOLBELT_GIT_DIRTY=0 disables the * dirty marker.
+# Config: ~/.config/toolbelt/statusline.conf (or $TOOLBELT_CONFIG).
+# Env overrides: TOOLBELT_ICONS=ascii|nerd, NO_COLOR=1, TOOLBELT_WARN_1M=1,
+# TOOLBELT_SEGMENTS=effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits,
+# TOOLBELT_GIT_DIRTY=0.
+# Width: COLUMNS hides rate_limits (<100), pr/worktree (<90), branch (<80),
+# effort/duration (<70).
 
 input=$(cat 2>/dev/null || true)
 trap 'exit 0' EXIT
+
+# Optional config file. Environment variables take precedence.
+config_file=${TOOLBELT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/toolbelt/statusline.conf}
+cfg_icons=""
+cfg_segments=""
+cfg_git_dirty=""
+cfg_warn_1m=""
+cfg_color=""
+if [ -f "$config_file" ]; then
+  while IFS='=' read -r cfg_key cfg_value || [ -n "$cfg_key" ]; do
+    cfg_key=${cfg_key%$'\r'}
+    cfg_value=${cfg_value%$'\r'}
+    case "$cfg_key" in
+      ''|'#'*) continue ;;
+      icons) cfg_icons=$cfg_value ;;
+      segments) cfg_segments=$cfg_value ;;
+      git_dirty) cfg_git_dirty=$cfg_value ;;
+      warn_1m) cfg_warn_1m=$cfg_value ;;
+      color) cfg_color=$cfg_value ;;
+    esac
+  done < "$config_file"
+fi
+[ -n "${TOOLBELT_ICONS+x}" ] || TOOLBELT_ICONS=${cfg_icons:-nerd}
+[ -n "${TOOLBELT_SEGMENTS+x}" ] || TOOLBELT_SEGMENTS=${cfg_segments:-effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits}
+[ -n "${TOOLBELT_GIT_DIRTY+x}" ] || TOOLBELT_GIT_DIRTY=${cfg_git_dirty:-1}
+[ -n "${TOOLBELT_WARN_1M+x}" ] || TOOLBELT_WARN_1M=${cfg_warn_1m:-0}
+if [ -z "${NO_COLOR+x}" ] && [ "$cfg_color" = "never" ]; then
+  NO_COLOR=1
+fi
+max_cols=${COLUMNS:-120}
+case "$max_cols" in ''|*[!0-9]*) max_cols=120 ;; esac
 
 # Parse the payload with jq and emit NUL-separated fields. Missing or
 # malformed fields fall back to neutral values instead of breaking the line.
@@ -23,6 +57,10 @@ session_id=""
 effort=""
 rate5=""
 rate7=""
+reset5=""
+reset7=""
+pr_number=""
+worktree=""
 
 JQ_BIN=$(command -v jq 2>/dev/null || true)
 
@@ -40,6 +78,10 @@ JQ_BIN=$(command -v jq 2>/dev/null || true)
   IFS= read -r -d '' effort
   IFS= read -r -d '' rate5
   IFS= read -r -d '' rate7
+  IFS= read -r -d '' reset5
+  IFS= read -r -d '' reset7
+  IFS= read -r -d '' pr_number
+  IFS= read -r -d '' worktree
 } < <("$JQ_BIN" -j '
 def text: if type == "string" then gsub("\u0000"; "") else "" end;
 def line_text: text | gsub("[\r\n]"; " ");
@@ -54,7 +96,17 @@ def clamp0: if . < 0 then 0 else . end;
 | (($d.context_window.used_percentage // 0) | num(0) | floor | clamp0) as $pct
 | (($d.context_window.context_window_size // 200000) | num(200000) | floor) as $ctx_raw
 | (if $ctx_raw < 0 then 200000 else $ctx_raw end) as $ctx
-| (((($d.context_window.total_input_tokens // 0) | num(0)) + (($d.context_window.total_output_tokens // 0) | num(0))) | floor | clamp0) as $used
+| (($d.context_window.total_input_tokens // 0) | num(0)) as $tin
+| (($d.context_window.total_output_tokens // 0) | num(0)) as $tout
+| (if ($tin + $tout) > 0 then ($tin + $tout)
+   else
+     (($d.context_window.current_usage.input_tokens // 0) | num(0))
+     + (($d.context_window.current_usage.output_tokens // 0) | num(0))
+     + (($d.context_window.current_usage.cache_creation_input_tokens // 0) | num(0))
+     + (($d.context_window.current_usage.cache_read_input_tokens // 0) | num(0))
+   end) as $used_raw
+| (if $used_raw > 0 then ($used_raw | floor | clamp0)
+   else (($pct * $ctx / 100) | floor | clamp0) end) as $used
 | (($d.cost.total_cost_usd // 0) | num(0)) as $cost_raw
 | (if $cost_raw < 0 then 0 else $cost_raw end) as $cost
 | (($d.cost.total_duration_ms // 0) | num(0) | floor | clamp0) as $duration
@@ -68,6 +120,12 @@ def clamp0: if . < 0 then 0 else . end;
 | ($d.effort.level | line_text | gsub("^\\s+|\\s+$"; "")) as $effort
 | (if ($d.rate_limits.five_hour.used_percentage | type) == "number" then ($d.rate_limits.five_hour.used_percentage | floor | clamp0 | tostring) else "" end) as $rate5
 | (if ($d.rate_limits.seven_day.used_percentage | type) == "number" then ($d.rate_limits.seven_day.used_percentage | floor | clamp0 | tostring) else "" end) as $rate7
+| (if ($d.rate_limits.five_hour.resets_at | type) == "number" then ($d.rate_limits.five_hour.resets_at | floor | tostring) else "" end) as $reset5
+| (if ($d.rate_limits.seven_day.resets_at | type) == "number" then ($d.rate_limits.seven_day.resets_at | floor | tostring) else "" end) as $reset7
+| (if ($d.pr.number | type) == "number" then ($d.pr.number | floor | tostring)
+   elif ($d.pr.number | type) == "string" then ($d.pr.number | line_text)
+   else "" end) as $pr
+| (($d.workspace.git_worktree // $d.worktree.name // "") | line_text) as $worktree
 | [
     $model,
     $dir,
@@ -81,7 +139,11 @@ def clamp0: if . < 0 then 0 else . end;
     $session,
     $effort,
     $rate5,
-    $rate7
+    $rate7,
+    $reset5,
+    $reset7,
+    $pr,
+    $worktree
   ]
 | map(tostring + "\u0000")
 | add
@@ -124,6 +186,9 @@ if [ "${TOOLBELT_ICONS:-nerd}" = "ascii" ]; then
   ICON_TIMER="t:"
   ICON_WARN="!"
   ICON_SUB="->"
+  ICON_RATE="rl:"
+  ICON_PR="pr:"
+  ICON_WORKTREE="wt:"
 else
   ICON_FOLDER=""
   ICON_BRANCH=""
@@ -131,13 +196,23 @@ else
   ICON_TIMER=""
   ICON_WARN=""
   ICON_SUB="↳"
+  ICON_RATE="󰔟"
+  ICON_PR=""
+  ICON_WORKTREE=""
 fi
 
 has_segment() {
-  case ",${TOOLBELT_SEGMENTS:-effort,folder,branch,context,cost,duration,warning,subagents,rate_limits}," in
-    *",$1,"*) return 0 ;;
+  case ",${TOOLBELT_SEGMENTS}," in
+    *",$1,"*) ;;
     *) return 1 ;;
   esac
+  case "$1" in
+    rate_limits) [ "$max_cols" -ge 100 ] || return 1 ;;
+    pr|worktree) [ "$max_cols" -ge 90 ] || return 1 ;;
+    branch) [ "$max_cols" -ge 80 ] || return 1 ;;
+    duration|effort) [ "$max_cols" -ge 70 ] || return 1 ;;
+  esac
+  return 0
 }
 
 color_for_pct() {
@@ -148,6 +223,25 @@ color_for_pct() {
     printf '%s' "$YELLOW"
   else
     printf '%s' "$GREEN"
+  fi
+}
+
+rate_reset() {
+  local reset=$1 now secs days hours mins
+  case "$reset" in ''|*[!0-9]*) return 0 ;; esac
+  now=$(date +%s 2>/dev/null)
+  case "$now" in ''|*[!0-9]*) return 0 ;; esac
+  secs=$((reset - now))
+  [ "$secs" -gt 0 ] || return 0
+  days=$((secs / 86400))
+  hours=$(((secs % 86400) / 3600))
+  mins=$(((secs % 3600) / 60))
+  if [ "$days" -gt 0 ]; then
+    printf '%sd%sh' "$days" "$hours"
+  elif [ "$hours" -gt 0 ]; then
+    printf '%sh%sm' "$hours" "$mins"
+  else
+    printf '%sm' "$mins"
   fi
 }
 
@@ -240,8 +334,10 @@ if has_segment branch; then
     branch=$(git -C "$dir" branch --show-current 2>/dev/null || true)
     dirty=""
     if [ -n "$branch" ] && [ "${TOOLBELT_GIT_DIRTY:-1}" != "0" ]; then
-      if [ -n "$(git -C "$dir" status --porcelain 2>/dev/null | head -n 1)" ]; then
-        dirty="*"
+      dirty_count=$(git -C "$dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+      case "$dirty_count" in ''|*[!0-9]*) dirty_count=0 ;; esac
+      if [ "$dirty_count" -gt 0 ]; then
+        dirty="*${dirty_count}"
       fi
     fi
     if [ -n "$branch_cache" ]; then
@@ -303,6 +399,8 @@ for path in paths:
                     continue
                 model = message.get("model")
                 if not isinstance(model, str) or not model:
+                    continue
+                if model.strip().lower() == "<synthetic>":
                     continue
                 if entry.get("type") != "assistant" and message.get("role") != "assistant":
                     continue
@@ -397,6 +495,13 @@ fi
 if has_segment branch && [ -n "$branch" ]; then
   line1="${line1} | ${ICON_BRANCH} ${branch}${dirty}"
 fi
+if has_segment pr && [ -n "$pr_number" ]; then
+  pr_number=${pr_number#\#}
+  line1="${line1} | ${ICON_PR} #${pr_number}"
+fi
+if has_segment worktree && [ -n "$worktree" ]; then
+  line1="${line1} | ${ICON_WORKTREE} ${worktree}"
+fi
 printf '%s\n' "$line1"
 
 line2=""
@@ -425,12 +530,20 @@ if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ]; }; then
   rate_line=""
   if [ -n "$rate5" ]; then
     rate_line="$(color_for_pct "$rate5")5h ${rate5}%${RESET}"
+    reset=$(rate_reset "$reset5")
+    if [ -n "$reset" ]; then
+      rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
+    fi
   fi
   if [ -n "$rate7" ]; then
     if [ -n "$rate_line" ]; then rate_line="${rate_line} · "; fi
     rate_line="${rate_line}$(color_for_pct "$rate7")7d ${rate7}%${RESET}"
+    reset=$(rate_reset "$reset7")
+    if [ -n "$reset" ]; then
+      rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
+    fi
   fi
-  printf '%s%s%s %s\n' "$DIM" "$ICON_TIMER" "$RESET" "$rate_line"
+  printf '%s%s%s %s\n' "$DIM" "$ICON_RATE" "$RESET" "$rate_line"
 fi
 
 exit 0

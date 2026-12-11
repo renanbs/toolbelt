@@ -55,8 +55,21 @@ if [ -f "$SETTINGS" ]; then
   say "Backup: $backup"
 fi
 
-cp "$SOURCE" "$TARGET" || die "cannot copy statusline to $TARGET"
-chmod 755 "$TARGET" || die "cannot chmod $TARGET"
+VERSION=$(jq -r '.version // "unknown"' "$PLUGIN_ROOT/.claude-plugin/plugin.json" 2>/dev/null || true)
+[ -n "$VERSION" ] || VERSION=unknown
+if [ -f "$TARGET" ]; then
+  script_backup="$TARGET.bak-$VERSION"
+  [ ! -e "$script_backup" ] || script_backup="$script_backup-$timestamp"
+  cp -p "$TARGET" "$script_backup" || die "cannot back up $TARGET"
+  say "Script backup: $script_backup"
+fi
+
+tmp_target="$TARGET.tmp.$$"
+cp "$SOURCE" "$tmp_target" || die "cannot copy statusline to a temp file"
+chmod 755 "$tmp_target" || { rm -f "$tmp_target"; die "cannot chmod temp statusline"; }
+printf '{}\n' | "$tmp_target" >/dev/null 2>&1 || { rm -f "$tmp_target"; die "new statusline did not run"; }
+mv "$tmp_target" "$TARGET" || { rm -f "$tmp_target"; die "cannot install statusline to $TARGET"; }
+say "Installed statusline: $TARGET"
 
 tmp="$SETTINGS.tmp.$$"
 if [ -f "$SETTINGS" ]; then
@@ -69,7 +82,6 @@ chmod 644 "$tmp" 2>/dev/null || true
 mv "$tmp" "$SETTINGS" || die "cannot write $SETTINGS"
 
 printf '{}\n' | "$TARGET" >/dev/null 2>&1 || die "installed statusline did not run"
-say "Installed statusline: $TARGET"
 say "statusLine command: $COMMAND"
 jq -c '.statusLine' "$SETTINGS" 2>/dev/null || true
 exit 0

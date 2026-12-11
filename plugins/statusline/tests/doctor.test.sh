@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Doctor tests. Run from the repository root or from this directory.
+set -u
+
+ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+INSTALL="$ROOT/plugins/statusline/scripts/install.sh"
+DOCTOR="$ROOT/plugins/statusline/scripts/doctor.sh"
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/toolbelt-doctor.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK/cache"
+mkdir -p "$TMPDIR"
+export TOOLBELT_CONFIG="$WORK/no-config"
+
+pass=0
+fail=0
+ok() { printf 'PASS %s\n' "$*"; pass=$((pass + 1)); }
+bad() { printf 'FAIL %s\n' "$*"; fail=$((fail + 1)); }
+
+install_into() {
+  local cfg=$1
+  mkdir -p "$cfg"
+  STATUSLINE_INSTALL_YES=1 CLAUDE_CONFIG_DIR="$cfg" bash "$INSTALL" >"$WORK/install.log" 2>&1
+}
+
+doctor_into() {
+  local cfg=$1
+  CLAUDE_CONFIG_DIR="$cfg" bash "$DOCTOR" >"$WORK/doctor.log" 2>&1
+}
+
+cfg1="$WORK/claude1"
+if install_into "$cfg1" && doctor_into "$cfg1"; then
+  ok "healthy install passes"
+else
+  bad "healthy install failed"
+  sed 's/^/  /' "$WORK/doctor.log" 2>/dev/null || true
+fi
+
+cfg2="$WORK/claude2"
+if install_into "$cfg2"; then
+  rm -f "$cfg2/statusline-toolbelt.sh"
+  if doctor_into "$cfg2"; then
+    bad "missing script should fail"
+  elif grep -q 'FAIL status-line script not found' "$WORK/doctor.log"; then
+    ok "missing script is reported"
+  else
+    bad "missing script produced no FAIL line"
+  fi
+else
+  bad "install for missing-script test failed"
+fi
+
+cfg3="$WORK/claude3"
+if install_into "$cfg3"; then
+  jq '.statusLine.command = "/tmp/other-statusline.sh"' "$cfg3/settings.json" > "$cfg3/settings.tmp" && mv "$cfg3/settings.tmp" "$cfg3/settings.json"
+  if doctor_into "$cfg3"; then
+    bad "wrong statusLine should fail"
+  elif grep -q 'FAIL statusLine.command' "$WORK/doctor.log"; then
+    ok "wrong statusLine is reported"
+  else
+    bad "wrong statusLine produced no FAIL line"
+  fi
+else
+  bad "install for wrong-command test failed"
+fi
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]

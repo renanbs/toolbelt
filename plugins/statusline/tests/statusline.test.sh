@@ -7,6 +7,8 @@ saved_icons=${TOOLBELT_ICONS-}
 saved_warn_1m=${TOOLBELT_WARN_1M-}
 saved_segments=${TOOLBELT_SEGMENTS-}
 saved_git_dirty=${TOOLBELT_GIT_DIRTY-}
+saved_config=${TOOLBELT_CONFIG-}
+saved_columns=${COLUMNS-}
 unset NO_COLOR TOOLBELT_ICONS TOOLBELT_WARN_1M TOOLBELT_SEGMENTS TOOLBELT_GIT_DIRTY
 
 SCRIPT=${SCRIPT:-"$(cd "$(dirname "$0")/.." && pwd)/statusline.sh"}
@@ -14,6 +16,8 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/statusline-test.XXXXXX")
 export TMPDIR="$WORK/cache"
 mkdir -p "$TMPDIR"
 export GIT_CEILING_DIRECTORIES="$WORK"
+export COLUMNS=120
+export TOOLBELT_CONFIG="$WORK/no-config"
 cleanup() { [ "${KEEP:-0}" = "1" ] || rm -rf "$WORK"; }
 trap cleanup EXIT
 
@@ -42,6 +46,11 @@ check() {
     printf -- '--- actual ---\n'; render "$actual"
     fail=$((fail + 1))
   fi
+}
+
+bad() {
+  printf 'FAIL %s\n' "$*"
+  fail=$((fail + 1))
 }
 
 old_touch() {
@@ -107,6 +116,7 @@ cat > "$s4dir/subagents/agent-opus.jsonl" <<'EOF'
 EOF
 cat > "$s4dir/subagents/agent-haiku.jsonl" <<'EOF'
 {"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":800,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"type":"assistant","message":{"role":"assistant","model":"<synthetic>","usage":{"input_tokens":999999,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
 EOF
 p4="$WORK/p4.json"
 mk_payload "$p4" "Opus" "$WORK/repo/sub" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s4.jsonl" "s4" "low"
@@ -206,6 +216,14 @@ check "12. NO_COLOR" "$p3" "$exp_nocolor3" "$WORK"
 unset NO_COLOR
 unset TOOLBELT_ICONS
 
+cat > "$WORK/statusline.conf" <<'EOF'
+icons=ascii
+segments=effort,folder,context,cost,duration,warning
+EOF
+export TOOLBELT_CONFIG="$WORK/statusline.conf"
+check "12b. config file" "$p3" "$exp_ascii3" "$WORK"
+export TOOLBELT_CONFIG="$WORK/no-config"
+
 export TOOLBELT_WARN_1M=1
 exp_1m_warn="${CYAN}[Sonnet]${RESET} ${MAGENTA}󰧑 xhigh${RESET}  sub |  feature/test
 ${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${RESET} |   2m 5s | ${YELLOW} 1M context${RESET}"
@@ -216,10 +234,10 @@ cache_dir="$TMPDIR/claude-statusline-$(id -u)"
 branch_key=$(printf '%s' "$WORK/repo/sub" | cksum | awk '{print $1}')
 branch_cache="$cache_dir/branch-$branch_key"
 
-exp1_dirty="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  feature/test*
+exp1_dirty="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  feature/test*2
 ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
 check "14. branch clean" "$p1" "$exp1" "$WORK/repo/sub"
-touch "$WORK/repo/dirty.txt"
+touch "$WORK/repo/dirty.txt" "$WORK/repo/dirty2.txt"
 if old_touch "$branch_cache"; then
   check "14b. git dirty marker" "$p1" "$exp1_dirty" "$WORK/repo/sub"
 else
@@ -232,7 +250,7 @@ else
   bad "cannot age branch cache"
 fi
 unset TOOLBELT_GIT_DIRTY
-rm -f "$WORK/repo/dirty.txt"
+rm -f "$WORK/repo/dirty.txt" "$WORK/repo/dirty2.txt"
 if old_touch "$branch_cache"; then
   check "14c. git clean again" "$p1" "$exp1" "$WORK/repo/sub"
 else
@@ -287,18 +305,60 @@ unset TOOLBELT_SEGMENTS
 
 p12="$WORK/p12.json"
 mk_payload "$p12" "Opus" "$WORK/plain/dir3" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s12.jsonl" "s12" "low"
-jq '. + {rate_limits:{five_hour:{used_percentage:42},seven_day:{used_percentage:18}}}' "$p12" > "$p12.tmp"
+now=$(date +%s)
+five_reset=$((now + 4350))
+seven_reset=$((now + 185400))
+jq --argjson f "$five_reset" --argjson s "$seven_reset" \
+  '. + {rate_limits:{five_hour:{used_percentage:42,resets_at:$f},seven_day:{used_percentage:18,resets_at:$s}}}' \
+  "$p12" > "$p12.tmp"
 mv "$p12.tmp" "$p12"
 exp_p12="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
 ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
-${DIM}${RESET} ${GREEN}5h 42%${RESET} · ${GREEN}7d 18%${RESET}"
+${DIM}󰔟${RESET} ${GREEN}5h 42%${RESET} ${DIM}↻ 1h12m${RESET} · ${GREEN}7d 18%${RESET} ${DIM}↻ 2d3h${RESET}"
 check "20. rate limits" "$p12" "$exp_p12" "$WORK"
+
+p13="$WORK/p13.json"
+jq '.pr={number:123} | .workspace.git_worktree="feature-x"' "$p1" > "$p13"
+exp_p13="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch |  #123 |  feature-x
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+if old_touch "$branch_cache"; then
+  check "21. PR and worktree" "$p13" "$exp_p13" "$WORK/repo/sub"
+else
+  bad "cannot age branch cache"
+fi
+
+export COLUMNS=75
+exp_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+check "22. COLUMNS hides branch" "$p1" "$exp_narrow" "$WORK/repo/sub"
+export COLUMNS=65
+exp_very_narrow="${CYAN}[Opus]${RESET}  sub
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET}"
+check "23. COLUMNS hides effort/duration" "$p1" "$exp_very_narrow" "$WORK/repo/sub"
+export COLUMNS=120
+
+p14="$WORK/p14.json"
+jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens)
+    | .context_window.used_percentage=50
+    | .context_window.current_usage={input_tokens:1000,output_tokens:2000,cache_creation_input_tokens:0,cache_read_input_tokens:0}' "$p3" > "$p14"
+exp_p14="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
+${GREEN}█████░░░░░${RESET} 50% 3K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s | ${YELLOW} non-default model${RESET}"
+check "24. used tokens from current_usage" "$p14" "$exp_p14" "$WORK"
+
+p15="$WORK/p15.json"
+jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens,.context_window.current_usage)
+    | .context_window.used_percentage=50' "$p3" > "$p15"
+exp_p15="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
+${GREEN}█████░░░░░${RESET} 50% 250K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s | ${YELLOW} non-default model${RESET}"
+check "25. used tokens estimated from percentage" "$p15" "$exp_p15" "$WORK"
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
 if [ -n "$saved_warn_1m" ]; then export TOOLBELT_WARN_1M="$saved_warn_1m"; else unset TOOLBELT_WARN_1M; fi
 if [ -n "$saved_segments" ]; then export TOOLBELT_SEGMENTS="$saved_segments"; else unset TOOLBELT_SEGMENTS; fi
 if [ -n "$saved_git_dirty" ]; then export TOOLBELT_GIT_DIRTY="$saved_git_dirty"; else unset TOOLBELT_GIT_DIRTY; fi
+if [ -n "$saved_config" ]; then export TOOLBELT_CONFIG="$saved_config"; else unset TOOLBELT_CONFIG; fi
+if [ -n "$saved_columns" ]; then export COLUMNS="$saved_columns"; else unset COLUMNS; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1
