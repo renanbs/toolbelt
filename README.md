@@ -9,7 +9,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-light.png">
-    <img src="assets/statusline-light.png" alt="Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, non-default warning, sub-agents Haiku and Opus, rate limits 5h 42% and 7d 18% with reset countdowns" width="100%">
+    <img src="assets/statusline-light.png" alt="Annotated Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, sub-agents Haiku and Opus, rate limits 5h 42% and 7d 18% with reset countdowns, plus a legend explaining each part" width="100%">
   </picture>
 </p>
 
@@ -28,7 +28,7 @@ It shows:
 - model, reasoning effort, current folder, git branch (with `*N` for N dirty files), PR number, and worktree;
 - context bar, used percentage, used tokens, and context window;
 - session cost and duration;
-- a non-default context warning (1M is silent by default; `TOOLBELT_WARN_1M=1` opts in);
+- an optional 1M context warning (`TOOLBELT_WARN_1M=1`; silent by default);
 - a dim sub-agent summary grouped by model family;
 - 5h/7d rate limits with reset countdowns when the payload exposes `rate_limits`.
 

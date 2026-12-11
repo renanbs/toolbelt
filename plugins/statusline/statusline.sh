@@ -452,8 +452,6 @@ fi
 warn=""
 if [ "${TOOLBELT_WARN_1M:-0}" = "1" ] && [ "$ctx" -eq 1000000 ]; then
   warn="${YELLOW}${ICON_WARN} 1M context${RESET}"
-elif [ "$ctx" -ne 200000 ] && [ "$ctx" -ne 1000000 ]; then
-  warn="${YELLOW}${ICON_WARN} non-default model${RESET}"
 fi
 
 if [ "$pct" -ge 90 ]; then

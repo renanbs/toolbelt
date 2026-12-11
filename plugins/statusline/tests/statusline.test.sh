@@ -104,7 +104,7 @@ ${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${R
 p3="$WORK/p3.json"
 mk_payload "$p3" "Opus" "$WORK/plain/dir3" 95 500000 475000 0.5 61000 "$WORK/projects/-test/s3.jsonl" "s3" "max"
 exp3="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
-${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s | ${YELLOW} non-default model${RESET}"
+${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
 
 s4dir="$WORK/projects/-test/s4"
 mkdir -p "$s4dir/subagents"
@@ -141,12 +141,12 @@ ${GREEN}░░░░░░░░░░${RESET} 0% 0/200K | ${YELLOW}\$0.00${RESE
 p7="$WORK/p7.json"
 mk_payload "$p7" "Opus" "$WORK/plain/dir3" 50 128000 64000 0.1 10000 "$WORK/projects/-test/s7.jsonl" "s7" "medium"
 exp7="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 64K/128K | ${YELLOW}\$0.10${RESET} |   0m 10s | ${YELLOW} non-default model${RESET}"
+${GREEN}█████░░░░░${RESET} 50% 64K/128K | ${YELLOW}\$0.10${RESET} |   0m 10s"
 
 p8="$WORK/p8.json"
 mk_payload "$p8" "Opus" "$WORK/plain/dir3" 50 1500000 750000 0.1 10000 "$WORK/projects/-test/s8.jsonl" "s8" "medium"
 exp8="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 750K/1.5M | ${YELLOW}\$0.10${RESET} |   0m 10s | ${YELLOW} non-default model${RESET}"
+${GREEN}█████░░░░░${RESET} 50% 750K/1.5M | ${YELLOW}\$0.10${RESET} |   0m 10s"
 
 p9="$WORK/p9.json"
 mk_payload "$p9" "Opus" "$WORK/plain/dir3" 6.2 200000 12345 0.05 5000 "$WORK/projects/-test/s9.jsonl" "s9" "low"
@@ -187,7 +187,7 @@ ${DIM}↳ sub-agents: Sonnet x1 (2.0K tok)${RESET}"
 
 check "1. 20.9% / 40K / 200K / git" "$p1" "$exp1" "$WORK/repo/sub"
 check "2. 75% / 750K / 1M: silent" "$p2" "$exp2" "$WORK/repo/sub"
-check "3. 95% / 475K / 500K: warning" "$p3" "$exp3" "$WORK"
+check "3. 95% / 475K / 500K: no warning" "$p3" "$exp3" "$WORK"
 check "4. subagents / 40K / 200K" "$p4" "$exp4" "$WORK/repo/sub"
 check "5. {} -> 0/200K" "$WORK/p5.json" "$exp5" "$WORK/plain/empty-dir"
 check "6. .cwd -> 0/200K" "$p5b" "$exp5b" "$WORK"
@@ -206,12 +206,12 @@ fi
 
 export TOOLBELT_ICONS=ascii
 exp_ascii3="${CYAN}[Opus]${RESET} ${MAGENTA}effort: max${RESET} dir: dir3
-${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} | t:  1m 1s | ${YELLOW}! non-default model${RESET}"
+${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} | t:  1m 1s"
 check "11. ascii icons" "$p3" "$exp_ascii3" "$WORK"
 
 export NO_COLOR=1
 exp_nocolor3="[Opus] effort: max dir: dir3
-█████████░ 95% 475K/500K | \$0.50 | t:  1m 1s | ! non-default model"
+█████████░ 95% 475K/500K | \$0.50 | t:  1m 1s"
 check "12. NO_COLOR" "$p3" "$exp_nocolor3" "$WORK"
 unset NO_COLOR
 unset TOOLBELT_ICONS
@@ -342,14 +342,14 @@ jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens)
     | .context_window.used_percentage=50
     | .context_window.current_usage={input_tokens:1000,output_tokens:2000,cache_creation_input_tokens:0,cache_read_input_tokens:0}' "$p3" > "$p14"
 exp_p14="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 3K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s | ${YELLOW} non-default model${RESET}"
+${GREEN}█████░░░░░${RESET} 50% 3K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
 check "24. used tokens from current_usage" "$p14" "$exp_p14" "$WORK"
 
 p15="$WORK/p15.json"
 jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens,.context_window.current_usage)
     | .context_window.used_percentage=50' "$p3" > "$p15"
 exp_p15="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 250K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s | ${YELLOW} non-default model${RESET}"
+${GREEN}█████░░░░░${RESET} 50% 250K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
 check "25. used tokens estimated from percentage" "$p15" "$exp_p15" "$WORK"
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi

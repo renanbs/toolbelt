@@ -2,6 +2,16 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [0.5.1] - 2026-12-11
+
+### Changed
+
+- Removed the automatic `non-default model` warning. The 1M context warning remains opt-in via `TOOLBELT_WARN_1M=1`.
+
+### Documentation
+
+- Annotated README preview with a legend explaining every status-line segment.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added
