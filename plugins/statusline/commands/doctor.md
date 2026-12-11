@@ -11,4 +11,5 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh"
 ```
 
 Summarize the PASS/WARN/FAIL lines. If the doctor reports a failure, give the
-single next step that fixes it.
+single next step that fixes it. For machine-readable output, run the same script
+with `--json`.

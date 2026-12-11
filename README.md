@@ -23,6 +23,14 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   </picture>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-narrow-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-narrow-light.png">
+    <img src="assets/statusline-narrow-light.png" alt="Narrow status line at COLUMNS=75: branch, PR, worktree, and rate limits hidden; context, cost, duration, and sub-agents remain" width="80%">
+  </picture>
+</p>
+
 It shows:
 
 - model, reasoning effort, current folder, git branch (with `*N` for N dirty files), PR number, and worktree;
@@ -118,6 +126,13 @@ The rate-limit line only appears when the payload includes `.rate_limits` and th
 Runs read-only checks for `settings.json`, the script, permissions, `jq`,
 `python3`, `git`, Nerd Fonts, the cache directory, and an empty payload. It does
 not change settings.
+
+For automation, `--json` prints one object with `ok`, `pass`, `warn`, `fail`, and
+a `checks` array:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh" --json
+```
 
 ## Troubleshooting
 

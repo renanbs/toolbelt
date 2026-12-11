@@ -10,77 +10,120 @@ CONFIG_FILE=${TOOLBELT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/toolbelt/status
 VERSION=$(jq -r '.version // "unknown"' "$PLUGIN_ROOT/.claude-plugin/plugin.json" 2>/dev/null || true)
 [ -n "$VERSION" ] || VERSION=unknown
 
+json=0
+for arg in "$@"; do
+  case "$arg" in
+    --json) json=1 ;;
+    -h|--help)
+      printf 'usage: doctor.sh [--json]\n'
+      exit 0
+      ;;
+    *)
+      printf 'usage: doctor.sh [--json]\n' >&2
+      exit 2
+      ;;
+  esac
+done
+
 pass=0
 warn=0
 fail=0
-ok()   { printf 'PASS %s\n' "$*"; pass=$((pass + 1)); }
-note() { printf 'WARN %s\n' "$*"; warn=$((warn + 1)); }
-bad()  { printf 'FAIL %s\n' "$*"; fail=$((fail + 1)); }
+json_checks=""
 
-printf 'Toolbelt status line doctor\n'
-printf 'version: %s\n' "$VERSION"
-printf 'config:  %s\n' "$CONFIG_DIR"
-printf 'target:  %s\n\n' "$TARGET"
+json_escape() {
+  local s=$1
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\t'/\\t}
+  printf '%s' "$s"
+}
+
+record() {
+  local status=$1 name=$2 message=$3 label
+  case "$status" in
+    pass) pass=$((pass + 1)); label=PASS ;;
+    warn) warn=$((warn + 1)); label=WARN ;;
+    fail) fail=$((fail + 1)); label=FAIL ;;
+  esac
+  if [ "$json" = "1" ]; then
+    [ -z "$json_checks" ] || json_checks="$json_checks,"
+    json_checks="${json_checks}{\"name\":\"$(json_escape "$name")\",\"status\":\"$status\",\"message\":\"$(json_escape "$message")\"}"
+  else
+    printf '%s %s\n' "$label" "$message"
+  fi
+}
+
+ok()   { record pass "$1" "$2"; }
+note() { record warn "$1" "$2"; }
+bad()  { record fail "$1" "$2"; }
+
+if [ "$json" != "1" ]; then
+  printf 'Toolbelt status line doctor\n'
+  printf 'version: %s\n' "$VERSION"
+  printf 'config:  %s\n' "$CONFIG_DIR"
+  printf 'target:  %s\n\n' "$TARGET"
+fi
 
 if ! command -v jq >/dev/null 2>&1; then
-  bad "jq is not installed"
+  bad jq "jq is not installed"
 else
-  ok "jq is available"
+  ok jq "jq is available"
 fi
 
 if ! command -v python3 >/dev/null 2>&1; then
-  bad "python3 is not installed (sub-agent summaries need it)"
+  bad python3 "python3 is not installed (sub-agent summaries need it)"
 else
-  ok "python3 is available"
+  ok python3 "python3 is available"
 fi
 
 if command -v git >/dev/null 2>&1; then
-  ok "git is available"
+  ok git "git is available"
 else
-  note "git is not installed (branch and dirty markers will be empty)"
+  note git "git is not installed (branch and dirty markers will be empty)"
 fi
 
 if [ ! -f "$SETTINGS" ]; then
-  bad "settings.json not found at $SETTINGS"
+  bad settings "settings.json not found at $SETTINGS"
 elif ! jq empty "$SETTINGS" >/dev/null 2>&1; then
-  bad "settings.json is not valid JSON"
+  bad settings "settings.json is not valid JSON"
 else
-  ok "settings.json is valid JSON"
+  ok settings "settings.json is valid JSON"
   command_value=$(jq -r '.statusLine.command // empty' "$SETTINGS" 2>/dev/null || true)
   if [ "$command_value" = "$TARGET" ]; then
-    ok "statusLine points at $TARGET"
+    ok statusline "statusLine points at $TARGET"
   else
-    bad "statusLine.command is '${command_value:-<empty>}', expected '$TARGET'"
+    bad statusline "statusLine.command is '${command_value:-<empty>}', expected '$TARGET'"
   fi
   refresh=$(jq -r '.statusLine.refreshInterval // empty' "$SETTINGS" 2>/dev/null || true)
   if [ "$refresh" = "5" ]; then
-    ok "refreshInterval is 5 seconds"
+    ok refresh_interval "refreshInterval is 5 seconds"
   elif [ -n "$refresh" ]; then
-    note "refreshInterval is $refresh, not 5"
+    note refresh_interval "refreshInterval is $refresh, not 5"
   else
-    note "refreshInterval is not set"
+    note refresh_interval "refreshInterval is not set"
   fi
 fi
 
 if [ ! -f "$TARGET" ]; then
-  bad "status-line script not found at $TARGET"
+  bad script "status-line script not found at $TARGET"
 else
   if [ -x "$TARGET" ]; then
-    ok "status-line script is executable"
+    ok script_executable "status-line script is executable"
   else
-    bad "status-line script is not executable"
+    bad script_executable "status-line script is not executable"
   fi
   if printf '{}\n' | "$TARGET" >/dev/null 2>&1; then
-    ok "status-line script runs with an empty payload"
+    ok script_runs "status-line script runs with an empty payload"
   else
-    bad "status-line script failed with an empty payload"
+    bad script_runs "status-line script failed with an empty payload"
   fi
 fi
 
 if [ -f "$CONFIG_FILE" ]; then
-  ok "config file found at $CONFIG_FILE"
+  ok config "config file found at $CONFIG_FILE"
 else
-  note "no config file at $CONFIG_FILE (defaults are used)"
+  note config "no config file at $CONFIG_FILE (defaults are used)"
 fi
 
 icons=${TOOLBELT_ICONS:-}
@@ -88,25 +131,36 @@ if [ -z "$icons" ] && [ -f "$CONFIG_FILE" ]; then
   icons=$(grep -E '^[[:space:]]*icons[[:space:]]*=' "$CONFIG_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '[:space:]')
 fi
 if [ "${icons:-nerd}" = "ascii" ]; then
-  ok "ASCII icons selected; Nerd Font is not required"
+  ok font "ASCII icons selected; Nerd Font is not required"
 elif ! command -v fc-list >/dev/null 2>&1; then
-  note "fc-list is not available; cannot verify a Nerd Font"
+  note font "fc-list is not available; cannot verify a Nerd Font"
 elif fc-list 2>/dev/null | grep -qi 'nerd'; then
-  ok "a Nerd Font is installed"
+  ok font "a Nerd Font is installed"
 else
-  note "no Nerd Font found; set TOOLBELT_ICONS=ascii or install one"
+  note font "no Nerd Font found; set TOOLBELT_ICONS=ascii or install one"
 fi
 
 cache_root=${TMPDIR:-/tmp}
 cache_root=${cache_root%/}
 [ -n "$cache_root" ] || cache_root=/tmp
 cache_dir="$cache_root/claude-statusline-${UID:-0}"
-if mkdir -p "$cache_dir" 2>/dev/null && probe="$cache_dir/.doctor-$$" && printf 'ok' > "$probe" 2>/dev/null; then
+probe="$cache_dir/.doctor-$$"
+if mkdir -p "$cache_dir" 2>/dev/null && printf 'ok' > "$probe" 2>/dev/null; then
   rm -f "$probe" 2>/dev/null
-  ok "cache directory is writable"
+  ok cache "cache directory is writable"
 else
-  bad "cache directory is not writable: $cache_dir"
+  rm -f "$probe" 2>/dev/null
+  bad cache "cache directory is not writable: $cache_dir"
 fi
 
-printf '\n%d passed, %d warnings, %d failed\n' "$pass" "$warn" "$fail"
+ok_flag=false
+[ "$fail" -eq 0 ] && ok_flag=true
+
+if [ "$json" = "1" ]; then
+  printf '{"ok":%s,"version":"%s","config":"%s","target":"%s","pass":%d,"warn":%d,"fail":%d,"checks":[%s]}\n' \
+    "$ok_flag" "$(json_escape "$VERSION")" "$(json_escape "$CONFIG_DIR")" "$(json_escape "$TARGET")" \
+    "$pass" "$warn" "$fail" "$json_checks"
+else
+  printf '\n%d passed, %d warnings, %d failed\n' "$pass" "$warn" "$fail"
+fi
 [ "$fail" -eq 0 ]

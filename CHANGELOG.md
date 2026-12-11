@@ -2,6 +2,16 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [0.6.0] - 2026-12-11
+
+### Added
+
+- `doctor.sh --json` for machine-readable checks (`ok`, `pass`, `warn`, `fail`, `checks`).
+
+### Documentation
+
+- Narrow-terminal preview (`COLUMNS=75`) showing which segments hide.
+
 ## [0.5.1] - 2026-12-11
 
 ### Changed

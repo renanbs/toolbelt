@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "statusline",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "source": "./plugins/statusline",
       "description": "Status line with context, cost, duration, effort, sub-agents, rate limits, PR/worktree, config file, and width-aware segments; Nerd Font or ASCII icons."
     }

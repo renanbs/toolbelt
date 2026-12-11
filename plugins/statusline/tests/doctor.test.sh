@@ -34,6 +34,13 @@ else
   bad "healthy install failed"
   sed 's/^/  /' "$WORK/doctor.log" 2>/dev/null || true
 fi
+if CLAUDE_CONFIG_DIR="$cfg1" bash "$DOCTOR" --json > "$WORK/doctor.json" 2>/dev/null \
+  && jq -e '.ok == true and .fail == 0 and .pass >= 10 and (.checks | length) >= 11' "$WORK/doctor.json" >/dev/null 2>&1; then
+  ok "healthy install emits JSON"
+else
+  bad "healthy install JSON"
+  sed 's/^/  /' "$WORK/doctor.json" 2>/dev/null || true
+fi
 
 cfg2="$WORK/claude2"
 if install_into "$cfg2"; then
@@ -44,6 +51,13 @@ if install_into "$cfg2"; then
     ok "missing script is reported"
   else
     bad "missing script produced no FAIL line"
+  fi
+  if CLAUDE_CONFIG_DIR="$cfg2" bash "$DOCTOR" --json > "$WORK/doctor-bad.json" 2>/dev/null; then
+    bad "missing script JSON should fail"
+  elif jq -e '.ok == false and .fail > 0' "$WORK/doctor-bad.json" >/dev/null 2>&1; then
+    ok "missing script emits failing JSON"
+  else
+    bad "missing script JSON"
   fi
 else
   bad "install for missing-script test failed"
