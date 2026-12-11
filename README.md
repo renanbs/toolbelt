@@ -73,7 +73,8 @@ then moves it into place. It copies the script to
 ```
 
 `CLAUDE_CONFIG_DIR` is honored; when set, the installer uses that directory
-instead of `~/.claude`.
+instead of `~/.claude`. After the merge it runs `doctor --json`; real failures
+abort the install, while warnings (missing optional config, no Nerd Font) do not.
 
 ## Requirements
 
@@ -85,7 +86,8 @@ instead of `~/.claude`.
 
 The script runs locally. It reads the status-line JSON from stdin and, for the
 sub-agent line, the session's local sub-agent transcripts. It makes no network
-requests.
+requests. It keeps a 5-second cache and prunes cache files older than 7 days at
+most once a day.
 
 ## Configuration
 
@@ -144,15 +146,16 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh" --json
   and `python3` are on `PATH`.
 - **Icons render as boxes:** use a Nerd Font or set `TOOLBELT_ICONS=ascii`.
 - **No colors:** `NO_COLOR` is set; unset it or set `NO_COLOR=` in the statusLine command.
-- **Sub-agent line missing:** the session may have no sub-agent transcripts yet, or the 5-second cache has not expired; the transcript layout is best-effort.
+- **Sub-agent line missing:** the session may have no sub-agent transcripts yet, the 5-second cache has not expired, or the line did not fit `COLUMNS`; the transcript layout is best-effort.
 - **Dirty `*N` never appears:** `TOOLBELT_GIT_DIRTY=0` or `git_dirty=0` is set; the branch cache also has a 5-second TTL.
-- **Rate limits missing:** the payload may not include `rate_limits`, the `rate_limits` segment is disabled, or `COLUMNS` is below 100.
-- **Reset countdown missing:** the payload has `used_percentage` but no `resets_at`.
-- **PR/worktree missing:** the payload lacks `.pr.number`/`.workspace.git_worktree`, or `COLUMNS` is below 90.
-- **A segment is missing:** check `TOOLBELT_SEGMENTS` or the config file, and `COLUMNS`; the default includes all segments.
-- **Config file ignored:** check `TOOLBELT_CONFIG`/`XDG_CONFIG_HOME`; environment variables win over the file.
+- **Rate limits missing:** the payload may not include `rate_limits`, the segment is disabled, or the line did not fit `COLUMNS`.
+- **Reset countdown missing:** the payload has no `resets_at`, or the reset was dropped to fit `COLUMNS`.
+- **PR/worktree missing:** the payload lacks `.pr.number`/`.workspace.git_worktree`, the segment is disabled, or the line did not fit `COLUMNS`.
+- **A segment is missing:** check `TOOLBELT_SEGMENTS` or the config file, and `COLUMNS`; lower-priority segments are dropped to fit. The default includes all segments.
+- **Config file ignored:** check `TOOLBELT_CONFIG`/`XDG_CONFIG_HOME`; environment variables win over the file. The doctor warns about unknown keys or segments.
 - **1M context has no warning:** default behavior; set `TOOLBELT_WARN_1M=1`.
 - **Different config directory:** set `CLAUDE_CONFIG_DIR`; the installer, command, and uninstaller use it.
+- **Live script version drift:** the doctor reports different script/plugin versions; run `/statusline:install`.
 - **Old statusLine was replaced:** restore the newest `settings.json.bak-*` backup.
 
 ## Uninstall
