@@ -1,7 +1,7 @@
 {
   "name": "statusline",
   "description": "Status line with context, cost, duration, effort, sub-agents, rate limits, PR/worktree, config file, and width-aware segments; Nerd Font or ASCII icons.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "author": {
     "name": "Toolbelt contributors"
   },

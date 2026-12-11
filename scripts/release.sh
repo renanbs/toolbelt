@@ -29,7 +29,8 @@ command -v gh >/dev/null 2>&1 || die "gh is required"
 
 marketplace=.claude-plugin/marketplace.json
 plugin=plugins/statusline/.claude-plugin/plugin.json
-for file in "$marketplace" "$plugin"; do
+script=plugins/statusline/statusline.sh
+for file in "$marketplace" "$plugin" "$script"; do
   [ -f "$file" ] || die "missing $file"
 done
 
@@ -38,24 +39,30 @@ if [ "$dry_run" = "1" ]; then
 else
   orig_m=$(mktemp) || die "mktemp failed"
   orig_p=$(mktemp) || die "mktemp failed"
+  orig_s=$(mktemp) || die "mktemp failed"
   cp "$marketplace" "$orig_m" || die "cannot back up $marketplace"
   cp "$plugin" "$orig_p" || die "cannot back up $plugin"
+  cp "$script" "$orig_s" || die "cannot back up $script"
   tmp_m=$(mktemp) || die "mktemp failed"
   tmp_p=$(mktemp) || die "mktemp failed"
+  tmp_s=$(mktemp) || die "mktemp failed"
   committed=0
   cleanup_release() {
     if [ "$committed" = "0" ]; then
       cp "$orig_m" "$marketplace" 2>/dev/null || true
       cp "$orig_p" "$plugin" 2>/dev/null || true
+      cp "$orig_s" "$script" 2>/dev/null || true
     fi
-    rm -f "$orig_m" "$orig_p" "$tmp_m" "$tmp_p" 2>/dev/null || true
+    rm -f "$orig_m" "$orig_p" "$orig_s" "$tmp_m" "$tmp_p" "$tmp_s" 2>/dev/null || true
   }
   trap cleanup_release EXIT
   jq --arg v "$version" '.plugins = [.plugins[] | if .name == "statusline" then .version = $v else . end]' "$marketplace" > "$tmp_m" || die "cannot bump marketplace"
   jq --arg v "$version" '.version = $v' "$plugin" > "$tmp_p" || die "cannot bump plugin"
+  awk -v v="$version" '/^TOOLBELT_SCRIPT_VERSION="/ { print "TOOLBELT_SCRIPT_VERSION=\"" v "\""; found=1; next } { print } END { if (!found) exit 1 }' "$script" > "$tmp_s" || die "cannot bump script version"
   jq empty "$tmp_m" "$tmp_p" || die "bumped JSON is invalid"
   mv "$tmp_m" "$marketplace" || die "cannot write $marketplace"
   mv "$tmp_p" "$plugin" || die "cannot write $plugin"
+  mv "$tmp_s" "$script" || die "cannot write $script"
   say "Bumped versions to $version"
 fi
 
@@ -68,7 +75,7 @@ if [ "$dry_run" = "1" ]; then
 fi
 make validate || die "validation failed"
 
-git add "$marketplace" "$plugin" || die "git add failed"
+git add "$marketplace" "$plugin" "$script" || die "git add failed"
 git commit -m "chore(release): v$version" || die "git commit failed"
 committed=1
 git tag -a "v$version" -m "v$version" || die "git tag failed"

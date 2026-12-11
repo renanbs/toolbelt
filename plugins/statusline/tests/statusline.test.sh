@@ -268,6 +268,25 @@ else
   bad "cannot age branch cache"
 fi
 
+old_cache="$cache_dir/old-cache-file"
+printf 'x' > "$old_cache"
+if stamp=$(date -d '8 days ago' +%Y%m%d%H%M.%S 2>/dev/null); then
+  touch -t "$stamp" "$old_cache"
+elif stamp=$(date -v-8d +%Y%m%d%H%M.%S 2>/dev/null); then
+  touch -t "$stamp" "$old_cache"
+else
+  stamp=""
+fi
+rm -f "$cache_dir/.last-cleanup"
+"$SCRIPT" < "$p1" >/dev/null 2>&1
+if [ -n "$stamp" ] && [ ! -e "$old_cache" ] && [ -f "$cache_dir/.last-cleanup" ]; then
+  printf 'PASS 15d. cache cleanup
+'; pass=$((pass + 1))
+else
+  printf 'FAIL 15d. cache cleanup
+'; fail=$((fail + 1))
+fi
+
 check "16. subagent cache warm" "$p10" "$exp_p10_800" "$WORK"
 cat > "$s10dir/subagents/agent-haiku.jsonl" <<'EOF'
 {"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":900000,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
@@ -327,14 +346,14 @@ else
   bad "cannot age branch cache"
 fi
 
-export COLUMNS=75
-exp_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
-check "22. COLUMNS hides branch" "$p1" "$exp_narrow" "$WORK/repo/sub"
-export COLUMNS=65
-exp_very_narrow="${CYAN}[Opus]${RESET}  sub
+export COLUMNS=40
+exp_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch
 ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET}"
-check "23. COLUMNS hides effort/duration" "$p1" "$exp_very_narrow" "$WORK/repo/sub"
+check "22. COLUMNS drops duration" "$p1" "$exp_narrow" "$WORK/repo/sub"
+export COLUMNS=30
+exp_very_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K"
+check "23. COLUMNS drops branch and cost" "$p1" "$exp_very_narrow" "$WORK/repo/sub"
 export COLUMNS=120
 
 p14="$WORK/p14.json"
@@ -351,6 +370,16 @@ jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens,.
 exp_p15="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
 ${GREEN}█████░░░░░${RESET} 50% 250K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
 check "25. used tokens estimated from percentage" "$p15" "$exp_p15" "$WORK"
+
+export COLUMNS=30
+exp_p12_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K
+${DIM}󰔟${RESET} ${GREEN}5h 42%${RESET} · ${GREEN}7d 18%${RESET}"
+check "26. narrow rate drops resets" "$p12" "$exp_p12_narrow" "$WORK"
+exp_p4_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  sub
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K"
+check "27. narrow hides sub-agents" "$p4" "$exp_p4_narrow" "$WORK/repo/sub"
+export COLUMNS=120
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi

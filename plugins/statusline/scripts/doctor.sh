@@ -118,10 +118,53 @@ else
   else
     bad script_runs "status-line script failed with an empty payload"
   fi
+  script_version=$(sed -n 's/^TOOLBELT_SCRIPT_VERSION="\([^"]*\)"$/\1/p' "$TARGET" 2>/dev/null | head -n 1)
+  if [ -z "$script_version" ]; then
+    bad script_version "live script has no version marker (run /statusline:install)"
+  elif [ "$script_version" != "$VERSION" ]; then
+    bad script_version "live script is $script_version, plugin is $VERSION (run /statusline:install)"
+  else
+    ok script_version "live script version $script_version matches plugin"
+  fi
 fi
 
 if [ -f "$CONFIG_FILE" ]; then
   ok config "config file found at $CONFIG_FILE"
+  config_problems=""
+  while IFS='=' read -r cfg_key cfg_value || [ -n "$cfg_key" ]; do
+    cfg_key=${cfg_key%$'\r'}
+    cfg_value=${cfg_value%$'\r'}
+    case "$cfg_key" in
+      ''|'#'*) continue ;;
+      icons)
+        case "$cfg_value" in nerd|ascii) ;; *) config_problems="${config_problems}icons must be nerd|ascii; " ;; esac
+        ;;
+      git_dirty|warn_1m)
+        case "$cfg_value" in 0|1) ;; *) config_problems="${config_problems}${cfg_key} must be 0|1; " ;; esac
+        ;;
+      color)
+        case "$cfg_value" in auto|never) ;; *) config_problems="${config_problems}color must be auto|never; " ;; esac
+        ;;
+      segments)
+        IFS=',' read -r -a cfg_segments <<< "$cfg_value"
+        for cfg_segment in "${cfg_segments[@]}"; do
+          case "$cfg_segment" in
+            effort|folder|branch|pr|worktree|context|cost|duration|warning|subagents|rate_limits) ;;
+            '') config_problems="${config_problems}empty segment; " ;;
+            *) config_problems="${config_problems}unknown segment '$cfg_segment'; " ;;
+          esac
+        done
+        ;;
+      *)
+        config_problems="${config_problems}unknown key '$cfg_key'; "
+        ;;
+    esac
+  done < "$CONFIG_FILE"
+  if [ -n "$config_problems" ]; then
+    note config_valid "config issues: $config_problems"
+  else
+    ok config_valid "config values are valid"
+  fi
 else
   note config "no config file at $CONFIG_FILE (defaults are used)"
 fi

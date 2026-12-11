@@ -27,7 +27,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-narrow-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-narrow-light.png">
-    <img src="assets/statusline-narrow-light.png" alt="Narrow status line at COLUMNS=75: branch, PR, worktree, and rate limits hidden; context, cost, duration, and sub-agents remain" width="80%">
+    <img src="assets/statusline-narrow-light.png" alt="Narrow status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="80%">
   </picture>
 </p>
 
@@ -40,9 +40,11 @@ It shows:
 - a dim sub-agent summary grouped by model family;
 - 5h/7d rate limits with reset countdowns when the payload exposes `rate_limits`.
 
-The status line prints up to four lines. `COLUMNS` hides lower-priority segments
-on narrow terminals: rate limits below 100 columns, PR/worktree below 90, branch
-below 80, and effort/duration below 70.
+The status line prints up to four lines. It measures each line against `COLUMNS`
+and drops lower-priority segments until it fits. Line 1 drops worktree, PR,
+branch, then effort; line 2 drops duration, cost, then warning. Rate-limit
+resets are dropped before the whole rate line; the sub-agent line is hidden if
+it still does not fit.
 
 The default icons use a Nerd Font (JetBrainsMono NF works well). Set
 `TOOLBELT_ICONS=ascii` for text labels if you do not have one.
@@ -112,7 +114,7 @@ Environment overrides:
 - `TOOLBELT_WARN_1M=1` — show the 1M context warning (silent by default).
 - `TOOLBELT_SEGMENTS=context,cost,duration` — show only these segments.
 - `TOOLBELT_GIT_DIRTY=0` — hide the dirty marker.
-- `COLUMNS` — hide segments on narrow terminals (100/90/80/70 thresholds above).
+- `COLUMNS` — each line is fitted dynamically; lower-priority segments drop until it fits.
 
 The rate-limit line only appears when the payload includes `.rate_limits` and the
 `rate_limits` segment is enabled.
@@ -124,8 +126,8 @@ The rate-limit line only appears when the payload includes `.rate_limits` and th
 ```
 
 Runs read-only checks for `settings.json`, the script, permissions, `jq`,
-`python3`, `git`, Nerd Fonts, the cache directory, and an empty payload. It does
-not change settings.
+`python3`, `git`, Nerd Fonts, the cache directory, an empty payload, the live
+script version, and config keys/values. It does not change settings.
 
 For automation, `--json` prints one object with `ok`, `pass`, `warn`, `fail`, and
 a `checks` array:
@@ -183,6 +185,14 @@ Validate manifests, shell syntax, and version agreement:
 make validate
 ```
 
+Regenerate the README images:
+
+```bash
+make preview
+```
+
+This needs Chrome/Chromium (or `CHROME=/path/to/chrome`) and a Nerd Font.
+
 Cut a release manually (requires a `## [X.Y.Z]` changelog section, a clean
 `main`, and `gh`):
 
@@ -190,9 +200,9 @@ Cut a release manually (requires a `## [X.Y.Z]` changelog section, a clean
 make release VERSION=0.5.0 NOTES=/tmp/notes.md
 ```
 
-The helper bumps both manifests, runs tests and validation, commits, tags,
-pushes, and creates the GitHub release. There is no CI; both targets are run
-manually.
+The helper bumps both manifests and the script version marker, runs tests and
+validation, commits, tags, pushes, and creates the GitHub release. There is no
+CI; both targets are run manually.
 
 ## License
 

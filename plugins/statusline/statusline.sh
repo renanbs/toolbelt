@@ -5,11 +5,11 @@
 # Env overrides: TOOLBELT_ICONS=ascii|nerd, NO_COLOR=1, TOOLBELT_WARN_1M=1,
 # TOOLBELT_SEGMENTS=effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits,
 # TOOLBELT_GIT_DIRTY=0.
-# Width: COLUMNS hides rate_limits (<100), pr/worktree (<90), branch (<80),
-# effort/duration (<70).
+# Width: COLUMNS limits each line; lower-priority segments drop until it fits.
 
 input=$(cat 2>/dev/null || true)
 trap 'exit 0' EXIT
+TOOLBELT_SCRIPT_VERSION="0.7.0"
 
 # Optional config file. Environment variables take precedence.
 config_file=${TOOLBELT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/toolbelt/statusline.conf}
@@ -41,6 +41,9 @@ if [ -z "${NO_COLOR+x}" ] && [ "$cfg_color" = "never" ]; then
 fi
 max_cols=${COLUMNS:-120}
 case "$max_cols" in ''|*[!0-9]*) max_cols=120 ;; esac
+width_limit=$max_cols
+[ "$width_limit" -gt 4 ] && width_limit=$((width_limit - 4))
+[ "$width_limit" -lt 1 ] && width_limit=1
 
 # Parse the payload with jq and emit NUL-separated fields. Missing or
 # malformed fields fall back to neutral values instead of breaking the line.
@@ -203,16 +206,9 @@ fi
 
 has_segment() {
   case ",${TOOLBELT_SEGMENTS}," in
-    *",$1,"*) ;;
+    *",$1,"*) return 0 ;;
     *) return 1 ;;
   esac
-  case "$1" in
-    rate_limits) [ "$max_cols" -ge 100 ] || return 1 ;;
-    pr|worktree) [ "$max_cols" -ge 90 ] || return 1 ;;
-    branch) [ "$max_cols" -ge 80 ] || return 1 ;;
-    duration|effort) [ "$max_cols" -ge 70 ] || return 1 ;;
-  esac
-  return 0
 }
 
 color_for_pct() {
@@ -285,6 +281,18 @@ cache_root=${cache_root%/}
 cache_dir="$cache_root/claude-statusline-${UID:-0}"
 cache_enabled=1
 mkdir -p "$cache_dir" 2>/dev/null && chmod 700 "$cache_dir" 2>/dev/null || cache_enabled=0
+
+if [ "$cache_enabled" = "1" ]; then
+  cleanup_marker="$cache_dir/.last-cleanup"
+  now=$(date +%s 2>/dev/null || true)
+  last=$(cat "$cleanup_marker" 2>/dev/null || true)
+  case "$now" in ''|*[!0-9]*) now=0 ;; esac
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  if [ "$now" -gt 0 ] && [ $((now - last)) -gt 86400 ]; then
+    find "$cache_dir" -type f -mtime +7 ! -name '.last-cleanup' -delete 2>/dev/null || true
+    printf '%s' "$now" > "$cleanup_marker" 2>/dev/null || true
+  fi
+fi
 
 cache_is_fresh() {
   local file=$1 mtime age now
@@ -450,8 +458,10 @@ if [ -n "$sub_summary" ] && [ "$ICON_SUB" != "↳" ]; then
 fi
 
 warn=""
+warn_plain=""
 if [ "${TOOLBELT_WARN_1M:-0}" = "1" ] && [ "$ctx" -eq 1000000 ]; then
   warn="${YELLOW}${ICON_WARN} 1M context${RESET}"
+  warn_plain="${ICON_WARN} 1M context"
 fi
 
 if [ "$pct" -ge 90 ]; then
@@ -483,65 +493,162 @@ while [ "$i" -lt 10 ]; do
   i=$((i + 1))
 done
 
-line1="${CYAN}[${model}]${RESET}"
-if has_segment effort && [ -n "$effort" ]; then
-  line1="${line1} ${MAGENTA}${ICON_EFFORT} ${effort}${RESET}"
-fi
-if has_segment folder; then
-  line1="${line1} ${ICON_FOLDER} ${folder}"
-fi
-if has_segment branch && [ -n "$branch" ]; then
-  line1="${line1} | ${ICON_BRANCH} ${branch}${dirty}"
-fi
-if has_segment pr && [ -n "$pr_number" ]; then
-  pr_number=${pr_number#\#}
-  line1="${line1} | ${ICON_PR} #${pr_number}"
-fi
-if has_segment worktree && [ -n "$worktree" ]; then
-  line1="${line1} | ${ICON_WORKTREE} ${worktree}"
-fi
+line1_build() {
+  local use_effort=$1 use_folder=$2 use_branch=$3 use_pr=$4 use_worktree=$5
+  line1="${CYAN}[${model}]${RESET}"
+  line1_plain="[${model}]"
+  if [ "$use_effort" = "1" ]; then
+    line1="${line1} ${MAGENTA}${ICON_EFFORT} ${effort}${RESET}"
+    line1_plain="${line1_plain} ${ICON_EFFORT} ${effort}"
+  fi
+  if [ "$use_folder" = "1" ]; then
+    line1="${line1} ${ICON_FOLDER} ${folder}"
+    line1_plain="${line1_plain} ${ICON_FOLDER} ${folder}"
+  fi
+  if [ "$use_branch" = "1" ]; then
+    line1="${line1} | ${ICON_BRANCH} ${branch}${dirty}"
+    line1_plain="${line1_plain} | ${ICON_BRANCH} ${branch}${dirty}"
+  fi
+  if [ "$use_pr" = "1" ]; then
+    line1="${line1} | ${ICON_PR} #${pr_number}"
+    line1_plain="${line1_plain} | ${ICON_PR} #${pr_number}"
+  fi
+  if [ "$use_worktree" = "1" ]; then
+    line1="${line1} | ${ICON_WORKTREE} ${worktree}"
+    line1_plain="${line1_plain} | ${ICON_WORKTREE} ${worktree}"
+  fi
+}
+
+pr_number=${pr_number#\#}
+use_effort=0
+has_segment effort && [ -n "$effort" ] && use_effort=1
+use_folder=0
+has_segment folder && use_folder=1
+use_branch=0
+has_segment branch && [ -n "$branch" ] && use_branch=1
+use_pr=0
+has_segment pr && [ -n "$pr_number" ] && use_pr=1
+use_worktree=0
+has_segment worktree && [ -n "$worktree" ] && use_worktree=1
+line1_build "$use_effort" "$use_folder" "$use_branch" "$use_pr" "$use_worktree"
+while [ "${#line1_plain}" -gt "$width_limit" ]; do
+  if [ "$use_worktree" = "1" ]; then
+    use_worktree=0
+  elif [ "$use_pr" = "1" ]; then
+    use_pr=0
+  elif [ "$use_branch" = "1" ]; then
+    use_branch=0
+  elif [ "$use_effort" = "1" ]; then
+    use_effort=0
+  else
+    break
+  fi
+  line1_build "$use_effort" "$use_folder" "$use_branch" "$use_pr" "$use_worktree"
+done
 printf '%s\n' "$line1"
 
-line2=""
-if has_segment context; then
-  line2="${bar_color}${bar}${RESET} ${pct}% ${used_label}/${ctx_label}"
-fi
-if has_segment cost; then
-  if [ -n "$line2" ]; then line2="${line2} | "; fi
-  line2="${line2}${YELLOW}\$${cost_fmt}${RESET}"
-fi
-if has_segment duration; then
-  if [ -n "$line2" ]; then line2="${line2} | "; fi
-  line2="${line2}${ICON_TIMER}  ${mins}m ${secs}s"
-fi
-if has_segment warning && [ -n "$warn" ]; then
-  if [ -n "$line2" ]; then line2="${line2} | "; fi
-  line2="${line2}${warn}"
-fi
+line2_build() {
+  local use_context=$1 use_cost=$2 use_duration=$3 use_warning=$4
+  line2=""
+  line2_plain=""
+  if [ "$use_context" = "1" ]; then
+    line2="${bar_color}${bar}${RESET} ${pct}% ${used_label}/${ctx_label}"
+    line2_plain="${bar} ${pct}% ${used_label}/${ctx_label}"
+  fi
+  if [ "$use_cost" = "1" ]; then
+    if [ -n "$line2_plain" ]; then
+      line2="${line2} | "
+      line2_plain="${line2_plain} | "
+    fi
+    line2="${line2}${YELLOW}\$${cost_fmt}${RESET}"
+    line2_plain="${line2_plain}\$${cost_fmt}"
+  fi
+  if [ "$use_duration" = "1" ]; then
+    if [ -n "$line2_plain" ]; then
+      line2="${line2} | "
+      line2_plain="${line2_plain} | "
+    fi
+    line2="${line2}${ICON_TIMER}  ${mins}m ${secs}s"
+    line2_plain="${line2_plain}${ICON_TIMER}  ${mins}m ${secs}s"
+  fi
+  if [ "$use_warning" = "1" ]; then
+    if [ -n "$line2_plain" ]; then
+      line2="${line2} | "
+      line2_plain="${line2_plain} | "
+    fi
+    line2="${line2}${warn}"
+    line2_plain="${line2_plain}${warn_plain}"
+  fi
+}
+
+use_context=0
+has_segment context && use_context=1
+use_cost=0
+has_segment cost && use_cost=1
+use_duration=0
+has_segment duration && use_duration=1
+use_warning=0
+has_segment warning && [ -n "$warn" ] && use_warning=1
+line2_build "$use_context" "$use_cost" "$use_duration" "$use_warning"
+while [ "${#line2_plain}" -gt "$width_limit" ]; do
+  if [ "$use_duration" = "1" ]; then
+    use_duration=0
+  elif [ "$use_cost" = "1" ]; then
+    use_cost=0
+  elif [ "$use_warning" = "1" ]; then
+    use_warning=0
+  else
+    break
+  fi
+  line2_build "$use_context" "$use_cost" "$use_duration" "$use_warning"
+done
 printf '%s\n' "$line2"
 
-if has_segment subagents && [ -n "$sub_summary" ]; then
+if has_segment subagents && [ -n "$sub_summary" ] && [ "${#sub_summary}" -le "$width_limit" ]; then
   printf '%s%s%s\n' "$DIM" "$sub_summary" "$RESET"
 fi
 
-if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ]; }; then
+rate_build() {
+  local with_resets=$1 reset
   rate_line=""
+  rate_plain=""
   if [ -n "$rate5" ]; then
     rate_line="$(color_for_pct "$rate5")5h ${rate5}%${RESET}"
-    reset=$(rate_reset "$reset5")
-    if [ -n "$reset" ]; then
-      rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
+    rate_plain="5h ${rate5}%"
+    if [ "$with_resets" = "1" ]; then
+      reset=$(rate_reset "$reset5")
+      if [ -n "$reset" ]; then
+        rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
+        rate_plain="${rate_plain} ↻ ${reset}"
+      fi
     fi
   fi
   if [ -n "$rate7" ]; then
-    if [ -n "$rate_line" ]; then rate_line="${rate_line} · "; fi
+    if [ -n "$rate_line" ]; then
+      rate_line="${rate_line} · "
+      rate_plain="${rate_plain} · "
+    fi
     rate_line="${rate_line}$(color_for_pct "$rate7")7d ${rate7}%${RESET}"
-    reset=$(rate_reset "$reset7")
-    if [ -n "$reset" ]; then
-      rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
+    rate_plain="${rate_plain}7d ${rate7}%"
+    if [ "$with_resets" = "1" ]; then
+      reset=$(rate_reset "$reset7")
+      if [ -n "$reset" ]; then
+        rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
+        rate_plain="${rate_plain} ↻ ${reset}"
+      fi
     fi
   fi
-  printf '%s%s%s %s\n' "$DIM" "$ICON_RATE" "$RESET" "$rate_line"
+  rate_plain="${ICON_RATE} ${rate_plain}"
+}
+
+if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ]; }; then
+  rate_build 1
+  if [ "${#rate_plain}" -gt "$width_limit" ]; then
+    rate_build 0
+  fi
+  if [ "${#rate_plain}" -le "$width_limit" ]; then
+    printf '%s%s%s %s\n' "$DIM" "$ICON_RATE" "$RESET" "$rate_line"
+  fi
 fi
 
 exit 0

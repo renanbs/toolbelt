@@ -2,6 +2,25 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [0.7.0] - 2026-12-11
+
+### Added
+
+- Script version marker; the doctor compares the live script with the plugin version.
+- The installer runs `doctor --json` and fails on real post-install failures.
+- The doctor validates config keys and values.
+- `scripts/render-preview.py` and `make preview` for reproducible README images.
+- Dynamic `COLUMNS` fitting: each line drops lower-priority segments until it fits.
+- Daily cleanup of cache files older than 7 days.
+
+### Documentation
+
+- Narrow-terminal preview at `COLUMNS=35`.
+
+### Tests
+
+- 36 statusline + 22 install + 17 uninstall + 7 doctor = 82 checks.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

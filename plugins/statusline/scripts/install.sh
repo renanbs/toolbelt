@@ -82,6 +82,20 @@ chmod 644 "$tmp" 2>/dev/null || true
 mv "$tmp" "$SETTINGS" || die "cannot write $SETTINGS"
 
 printf '{}\n' | "$TARGET" >/dev/null 2>&1 || die "installed statusline did not run"
+
+DOCTOR="$PLUGIN_ROOT/scripts/doctor.sh"
+if [ -f "$DOCTOR" ]; then
+  doctor_rc=0
+  doctor_json=$(CLAUDE_CONFIG_DIR="$CONFIG_DIR" bash "$DOCTOR" --json 2>/dev/null) || doctor_rc=$?
+  if [ "$doctor_rc" -ne 0 ] || ! printf '%s' "$doctor_json" | jq -e '.ok == true' >/dev/null 2>&1; then
+    say "Post-install doctor failed." >&2
+    CLAUDE_CONFIG_DIR="$CONFIG_DIR" bash "$DOCTOR" >&2 || true
+    say "Backups: settings ${backup:-none}; script ${script_backup:-none}" >&2
+    die "post-install doctor failed"
+  fi
+  say "Doctor: OK"
+fi
+
 say "statusLine command: $COMMAND"
 jq -c '.statusLine' "$SETTINGS" 2>/dev/null || true
 exit 0

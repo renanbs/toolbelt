@@ -41,6 +41,15 @@ else
   bad "healthy install JSON"
   sed 's/^/  /' "$WORK/doctor.json" 2>/dev/null || true
 fi
+printf 'icons=bad\nsegments=context,bogus\n' > "$WORK/no-config"
+if CLAUDE_CONFIG_DIR="$cfg1" bash "$DOCTOR" --json > "$WORK/doctor-config.json" 2>/dev/null \
+  && jq -e '.checks[] | select(.name == "config_valid") | .status == "warn"' "$WORK/doctor-config.json" >/dev/null 2>&1; then
+  ok "invalid config is reported as a warning"
+else
+  bad "invalid config JSON"
+  sed 's/^/  /' "$WORK/doctor-config.json" 2>/dev/null || true
+fi
+rm -f "$WORK/no-config"
 
 cfg2="$WORK/claude2"
 if install_into "$cfg2"; then
@@ -75,6 +84,21 @@ if install_into "$cfg3"; then
   fi
 else
   bad "install for wrong-command test failed"
+fi
+
+cfg4="$WORK/claude4"
+if install_into "$cfg4"; then
+  target4="$cfg4/statusline-toolbelt.sh"
+  sed 's/^TOOLBELT_SCRIPT_VERSION=".*"$/TOOLBELT_SCRIPT_VERSION="0.0.0"/' "$target4" > "$target4.tmp" && mv "$target4.tmp" "$target4"
+  if CLAUDE_CONFIG_DIR="$cfg4" bash "$DOCTOR" --json > "$WORK/doctor-version.json" 2>/dev/null; then
+    bad "version mismatch should fail"
+  elif jq -e '.checks[] | select(.name == "script_version") | .status == "fail"' "$WORK/doctor-version.json" >/dev/null 2>&1; then
+    ok "live script version mismatch is reported"
+  else
+    bad "version mismatch JSON"
+  fi
+else
+  bad "install for version-mismatch test failed"
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
