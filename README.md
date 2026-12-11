@@ -27,7 +27,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-narrow-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-narrow-light.png">
-    <img src="assets/statusline-narrow-light.png" alt="Narrow status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="80%">
+    <img src="assets/statusline-narrow-light.png" alt="Small terminal status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="60%">
   </picture>
 </p>
 

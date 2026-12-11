@@ -363,8 +363,8 @@ def main():
     shot(annotated_page(hero, LIGHT, "Toolbelt statusline anatomy"), ASSETS / "statusline-light.png", 680)
     shot(card(normal, DARK, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-dark.png", 260)
     shot(card(normal, LIGHT, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-light.png", 260)
-    shot(card(narrow, DARK, "Toolbelt statusline - narrow", 280, 760, 22, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 280, 800)
-    shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 280, 760, 22, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 280, 800)
+    shot(card(narrow, DARK, "Toolbelt statusline - narrow", 260, 560, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 260, 600)
+    shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 260, 560, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 260, 600)
 
 
 try:
