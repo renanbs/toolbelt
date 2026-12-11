@@ -25,11 +25,14 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 
 It shows:
 
-- model, reasoning effort, current folder, and git branch;
+- model, reasoning effort, current folder, and git branch (with `*` when dirty);
 - context bar, used percentage, used tokens, and context window;
 - session cost and duration;
 - a non-default context warning (1M is silent by default; `TOOLBELT_WARN_1M=1` opts in);
-- a dim sub-agent summary grouped by model family.
+- a dim sub-agent summary grouped by model family;
+- 5h/7d rate limits when the payload exposes `rate_limits`.
+
+The status line prints up to four lines.
 
 The default icons use a Nerd Font (JetBrainsMono NF works well). Set
 `TOOLBELT_ICONS=ascii` for text labels if you do not have one.
@@ -77,8 +80,12 @@ The installed `statusLine` includes `refreshInterval: 5`. The status line reads:
 - `TOOLBELT_ICONS=ascii` — text labels instead of Nerd Font glyphs.
 - `NO_COLOR=1` — disable ANSI colors.
 - `TOOLBELT_WARN_1M=1` — show the 1M context warning (silent by default).
+- `TOOLBELT_SEGMENTS=context,cost,duration` — comma-separated segments to show. The default is `effort,folder,branch,context,cost,duration,warning,subagents,rate_limits`.
+- `TOOLBELT_GIT_DIRTY=0` — hide the `*` dirty marker.
 
-Set these in the shell that launches Claude Code, or in the `statusLine` command.
+Set these in the shell that launches Claude Code, or in the `statusLine` command. The
+rate-limit line only appears when the payload includes `.rate_limits` and the
+`rate_limits` segment is enabled.
 
 ## Troubleshooting
 
@@ -86,6 +93,9 @@ Set these in the shell that launches Claude Code, or in the `statusLine` command
 - **Icons render as boxes:** use a Nerd Font or set `TOOLBELT_ICONS=ascii`.
 - **No colors:** `NO_COLOR` is set; unset it or set `NO_COLOR=` in the statusLine command.
 - **Sub-agent line missing:** the session may have no sub-agent transcripts yet, or the 5-second cache has not expired; the transcript layout is best-effort.
+- **Dirty `*` never appears:** `TOOLBELT_GIT_DIRTY=0` is set; the branch cache also has a 5-second TTL.
+- **Rate limits missing:** the payload may not include `rate_limits`, or the `rate_limits` segment is disabled in `TOOLBELT_SEGMENTS`.
+- **A segment is missing:** check `TOOLBELT_SEGMENTS`; its default includes all segments.
 - **1M context has no warning:** default behavior; set `TOOLBELT_WARN_1M=1`.
 - **Different config directory:** set `CLAUDE_CONFIG_DIR`; the installer, command, and uninstaller use it.
 - **Old statusLine was replaced:** restore the newest `settings.json.bak-*` backup.

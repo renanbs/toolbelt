@@ -5,7 +5,9 @@ set -u
 saved_no_color=${NO_COLOR-}
 saved_icons=${TOOLBELT_ICONS-}
 saved_warn_1m=${TOOLBELT_WARN_1M-}
-unset NO_COLOR TOOLBELT_ICONS TOOLBELT_WARN_1M
+saved_segments=${TOOLBELT_SEGMENTS-}
+saved_git_dirty=${TOOLBELT_GIT_DIRTY-}
+unset NO_COLOR TOOLBELT_ICONS TOOLBELT_WARN_1M TOOLBELT_SEGMENTS TOOLBELT_GIT_DIRTY
 
 SCRIPT=${SCRIPT:-"$(cd "$(dirname "$0")/.." && pwd)/statusline.sh"}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/statusline-test.XXXXXX")
@@ -214,29 +216,52 @@ cache_dir="$TMPDIR/claude-statusline-$(id -u)"
 branch_key=$(printf '%s' "$WORK/repo/sub" | cksum | awk '{print $1}')
 branch_cache="$cache_dir/branch-$branch_key"
 
-exp1_cache="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch
+exp1_dirty="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  feature/test*
 ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
-check "14. branch cache warm" "$p1" "$exp1" "$WORK/repo/sub"
-git -C "$WORK/repo" checkout -q -b cache-branch
-check "14b. branch cache hit" "$p1" "$exp1" "$WORK/repo/sub"
+check "14. branch clean" "$p1" "$exp1" "$WORK/repo/sub"
+touch "$WORK/repo/dirty.txt"
 if old_touch "$branch_cache"; then
-  check "14c. branch cache expiry" "$p1" "$exp1_cache" "$WORK/repo/sub"
+  check "14b. git dirty marker" "$p1" "$exp1_dirty" "$WORK/repo/sub"
+else
+  bad "cannot age branch cache"
+fi
+export TOOLBELT_GIT_DIRTY=0
+if old_touch "$branch_cache"; then
+  check "14d. git dirty disabled" "$p1" "$exp1" "$WORK/repo/sub"
+else
+  bad "cannot age branch cache"
+fi
+unset TOOLBELT_GIT_DIRTY
+rm -f "$WORK/repo/dirty.txt"
+if old_touch "$branch_cache"; then
+  check "14c. git clean again" "$p1" "$exp1" "$WORK/repo/sub"
 else
   bad "cannot age branch cache"
 fi
 
-check "15. subagent cache warm" "$p10" "$exp_p10_800" "$WORK"
+exp1_cache="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+check "15. branch cache warm" "$p1" "$exp1" "$WORK/repo/sub"
+git -C "$WORK/repo" checkout -q -b cache-branch
+check "15b. branch cache hit" "$p1" "$exp1" "$WORK/repo/sub"
+if old_touch "$branch_cache"; then
+  check "15c. branch cache expiry" "$p1" "$exp1_cache" "$WORK/repo/sub"
+else
+  bad "cannot age branch cache"
+fi
+
+check "16. subagent cache warm" "$p10" "$exp_p10_800" "$WORK"
 cat > "$s10dir/subagents/agent-haiku.jsonl" <<'EOF'
 {"type":"assistant","message":{"role":"assistant","model":"claude-haiku-4-5","usage":{"input_tokens":900000,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
 EOF
-check "15b. subagent cache hit" "$p10" "$exp_p10_800" "$WORK"
+check "16b. subagent cache hit" "$p10" "$exp_p10_800" "$WORK"
 sub_cache="$cache_dir/subagents-s10"
 if old_touch "$sub_cache"; then
-  check "15c. subagent cache expiry" "$p10" "$exp_p10_900" "$WORK"
+  check "16c. subagent cache expiry" "$p10" "$exp_p10_900" "$WORK"
 else
   bad "cannot age subagent cache"
 fi
-check "16. session separation" "$p11" "$exp_p11" "$WORK"
+check "17. session separation" "$p11" "$exp_p11" "$WORK"
 
 stat_bin=$(command -v stat)
 mkdir -p "$WORK/fakebin"
@@ -251,12 +276,29 @@ EOF
 chmod +x "$WORK/fakebin/stat"
 old_path=$PATH
 PATH="$WORK/fakebin:$PATH"
-check "17. stat -f fallback" "$p10" "$exp_p10_900" "$WORK"
+check "18. stat -f fallback" "$p10" "$exp_p10_900" "$WORK"
 PATH=$old_path
+
+export TOOLBELT_SEGMENTS=context,cost
+exp_segments="${CYAN}[Opus]${RESET}
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET}"
+check "19. configurable segments" "$p1" "$exp_segments" "$WORK/repo/sub"
+unset TOOLBELT_SEGMENTS
+
+p12="$WORK/p12.json"
+mk_payload "$p12" "Opus" "$WORK/plain/dir3" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s12.jsonl" "s12" "low"
+jq '. + {rate_limits:{five_hour:{used_percentage:42},seven_day:{used_percentage:18}}}' "$p12" > "$p12.tmp"
+mv "$p12.tmp" "$p12"
+exp_p12="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
+${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${DIM}${RESET} ${GREEN}5h 42%${RESET} · ${GREEN}7d 18%${RESET}"
+check "20. rate limits" "$p12" "$exp_p12" "$WORK"
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
 if [ -n "$saved_warn_1m" ]; then export TOOLBELT_WARN_1M="$saved_warn_1m"; else unset TOOLBELT_WARN_1M; fi
+if [ -n "$saved_segments" ]; then export TOOLBELT_SEGMENTS="$saved_segments"; else unset TOOLBELT_SEGMENTS; fi
+if [ -n "$saved_git_dirty" ]; then export TOOLBELT_GIT_DIRTY="$saved_git_dirty"; else unset TOOLBELT_GIT_DIRTY; fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

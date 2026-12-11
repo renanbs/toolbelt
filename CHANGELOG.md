@@ -2,6 +2,19 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [0.4.0] - 2026-12-11
+
+### Added
+
+- Git dirty `*` marker with a 5-second cache; set `TOOLBELT_GIT_DIRTY=0` to disable it.
+- Configurable segments via `TOOLBELT_SEGMENTS`.
+- 5h/7d rate-limit line when the payload exposes `rate_limits`.
+- Tests for dirty, segment selection, and rate limits.
+
+### Changed
+
+- Status-line tests expanded to 27 checks; the manual suite now runs 27 + 21 + 17 checks.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

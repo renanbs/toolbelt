@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Toolbelt status line.
-# Reads the session JSON on stdin, prints up to three lines, and always exits 0.
+# Reads the session JSON on stdin, prints up to four lines, and always exits 0.
 # TOOLBELT_ICONS=ascii|nerd (default nerd), NO_COLOR=1, TOOLBELT_WARN_1M=1.
+# TOOLBELT_SEGMENTS=effort,folder,branch,context,cost,duration,warning,subagents,rate_limits.
+# TOOLBELT_GIT_DIRTY=0 disables the * dirty marker.
 
 input=$(cat 2>/dev/null || true)
 trap 'exit 0' EXIT
@@ -19,6 +21,8 @@ secs=0
 transcript_path=""
 session_id=""
 effort=""
+rate5=""
+rate7=""
 
 JQ_BIN=$(command -v jq 2>/dev/null || true)
 
@@ -34,6 +38,8 @@ JQ_BIN=$(command -v jq 2>/dev/null || true)
   IFS= read -r -d '' transcript_path
   IFS= read -r -d '' session_id
   IFS= read -r -d '' effort
+  IFS= read -r -d '' rate5
+  IFS= read -r -d '' rate7
 } < <("$JQ_BIN" -j '
 def text: if type == "string" then gsub("\u0000"; "") else "" end;
 def line_text: text | gsub("[\r\n]"; " ");
@@ -60,6 +66,8 @@ def clamp0: if . < 0 then 0 else . end;
 | ($d.transcript_path | text) as $transcript
 | ($d.session_id | text) as $session
 | ($d.effort.level | line_text | gsub("^\\s+|\\s+$"; "")) as $effort
+| (if ($d.rate_limits.five_hour.used_percentage | type) == "number" then ($d.rate_limits.five_hour.used_percentage | floor | clamp0 | tostring) else "" end) as $rate5
+| (if ($d.rate_limits.seven_day.used_percentage | type) == "number" then ($d.rate_limits.seven_day.used_percentage | floor | clamp0 | tostring) else "" end) as $rate7
 | [
     $model,
     $dir,
@@ -71,7 +79,9 @@ def clamp0: if . < 0 then 0 else . end;
     $secs,
     $transcript,
     $session,
-    $effort
+    $effort,
+    $rate5,
+    $rate7
   ]
 | map(tostring + "\u0000")
 | add
@@ -122,6 +132,24 @@ else
   ICON_WARN=""
   ICON_SUB="↳"
 fi
+
+has_segment() {
+  case ",${TOOLBELT_SEGMENTS:-effort,folder,branch,context,cost,duration,warning,subagents,rate_limits}," in
+    *",$1,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+color_for_pct() {
+  local p=$1
+  if [ "$p" -ge 90 ]; then
+    printf '%s' "$RED"
+  elif [ "$p" -ge 70 ]; then
+    printf '%s' "$YELLOW"
+  else
+    printf '%s' "$GREEN"
+  fi
+}
 
 folder=$dir
 while [ "${folder%/}" != "$folder" ] && [ "$folder" != "/" ]; do
@@ -194,27 +222,36 @@ cache_write() {
 }
 
 branch=""
+dirty=""
 branch_cache=""
-if [ "$cache_enabled" = "1" ]; then
-  branch_key=$(printf '%s' "$dir" | cksum 2>/dev/null | awk '{print $1}')
-  case "$branch_key" in
-    ''|*[!0-9]*) branch_key="" ;;
-  esac
-  if [ -n "$branch_key" ]; then
-    branch_cache="$cache_dir/branch-$branch_key"
+if has_segment branch; then
+  if [ "$cache_enabled" = "1" ]; then
+    branch_key=$(printf '%s' "$dir" | cksum 2>/dev/null | awk '{print $1}')
+    case "$branch_key" in
+      ''|*[!0-9]*) branch_key="" ;;
+    esac
+    if [ -n "$branch_key" ]; then
+      branch_cache="$cache_dir/branch-$branch_key"
+    fi
   fi
-fi
-if [ -n "$branch_cache" ] && cache_is_fresh "$branch_cache"; then
-  branch=$(cat "$branch_cache" 2>/dev/null || true)
-else
-  branch=$(git -C "$dir" branch --show-current 2>/dev/null || true)
-  if [ -n "$branch_cache" ]; then
-    cache_write "$branch_cache" "$branch"
+  if [ -n "$branch_cache" ] && cache_is_fresh "$branch_cache"; then
+    IFS=$'\t' read -r branch dirty < "$branch_cache" || true
+  else
+    branch=$(git -C "$dir" branch --show-current 2>/dev/null || true)
+    dirty=""
+    if [ -n "$branch" ] && [ "${TOOLBELT_GIT_DIRTY:-1}" != "0" ]; then
+      if [ -n "$(git -C "$dir" status --porcelain 2>/dev/null | head -n 1)" ]; then
+        dirty="*"
+      fi
+    fi
+    if [ -n "$branch_cache" ]; then
+      cache_write "$branch_cache" "${branch}"$'\t'"${dirty}"
+    fi
   fi
 fi
 
 sub_summary=""
-if [ -n "$transcript_path" ]; then
+if has_segment subagents && [ -n "$transcript_path" ]; then
   sub_dir="${transcript_path%.jsonl}/subagents"
   sub_cache=""
   if [ "$cache_enabled" = "1" ] && [ -n "$session_id" ]; then
@@ -350,24 +387,50 @@ while [ "$i" -lt 10 ]; do
   i=$((i + 1))
 done
 
-printf '%s[%s]%s' "$CYAN" "$model" "$RESET"
-if [ -n "$effort" ]; then
-  printf ' %s%s %s%s' "$MAGENTA" "$ICON_EFFORT" "$effort" "$RESET"
+line1="${CYAN}[${model}]${RESET}"
+if has_segment effort && [ -n "$effort" ]; then
+  line1="${line1} ${MAGENTA}${ICON_EFFORT} ${effort}${RESET}"
 fi
-printf ' %s %s' "$ICON_FOLDER" "$folder"
-if [ -n "$branch" ]; then
-  printf ' | %s %s' "$ICON_BRANCH" "$branch"
+if has_segment folder; then
+  line1="${line1} ${ICON_FOLDER} ${folder}"
 fi
-printf '\n'
+if has_segment branch && [ -n "$branch" ]; then
+  line1="${line1} | ${ICON_BRANCH} ${branch}${dirty}"
+fi
+printf '%s\n' "$line1"
 
-printf '%s%s%s %s%% %s/%s | %s$%s%s | %s  %sm %ss' "$bar_color" "$bar" "$RESET" "$pct" "$used_label" "$ctx_label" "$YELLOW" "$cost_fmt" "$RESET" "$ICON_TIMER" "$mins" "$secs"
-if [ -n "$warn" ]; then
-  printf ' | %s' "$warn"
+line2=""
+if has_segment context; then
+  line2="${bar_color}${bar}${RESET} ${pct}% ${used_label}/${ctx_label}"
 fi
-printf '\n'
+if has_segment cost; then
+  if [ -n "$line2" ]; then line2="${line2} | "; fi
+  line2="${line2}${YELLOW}\$${cost_fmt}${RESET}"
+fi
+if has_segment duration; then
+  if [ -n "$line2" ]; then line2="${line2} | "; fi
+  line2="${line2}${ICON_TIMER}  ${mins}m ${secs}s"
+fi
+if has_segment warning && [ -n "$warn" ]; then
+  if [ -n "$line2" ]; then line2="${line2} | "; fi
+  line2="${line2}${warn}"
+fi
+printf '%s\n' "$line2"
 
-if [ -n "$sub_summary" ]; then
+if has_segment subagents && [ -n "$sub_summary" ]; then
   printf '%s%s%s\n' "$DIM" "$sub_summary" "$RESET"
+fi
+
+if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ]; }; then
+  rate_line=""
+  if [ -n "$rate5" ]; then
+    rate_line="$(color_for_pct "$rate5")5h ${rate5}%${RESET}"
+  fi
+  if [ -n "$rate7" ]; then
+    if [ -n "$rate_line" ]; then rate_line="${rate_line} · "; fi
+    rate_line="${rate_line}$(color_for_pct "$rate7")7d ${rate7}%${RESET}"
+  fi
+  printf '%s%s%s %s\n' "$DIM" "$ICON_TIMER" "$RESET" "$rate_line"
 fi
 
 exit 0

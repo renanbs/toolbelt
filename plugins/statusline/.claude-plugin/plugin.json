@@ -1,7 +1,7 @@
 {
   "name": "statusline",
-  "description": "Status line with context usage, cost, duration, effort, and sub-agent summary; Nerd Font or ASCII icons.",
-  "version": "0.3.0",
+  "description": "Status line with context, cost, duration, effort, sub-agents, rate limits, and configurable segments; Nerd Font or ASCII icons.",
+  "version": "0.4.0",
   "author": {
     "name": "Toolbelt contributors"
   },
