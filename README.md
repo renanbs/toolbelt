@@ -12,6 +12,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
     <img src="assets/statusline-light.png" alt="Annotated Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, sub-agents Haiku and Opus, rate limits 5h 42% and 7d 18% with reset countdowns, plus a legend explaining each part" width="100%">
   </picture>
 </p>
+<p align="center"><sub>Full-width preview · annotated legend</sub></p>
 
 ## Status line
 
@@ -22,6 +23,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
     <img src="assets/statusline-1m-light.png" alt="Toolbelt status line: Sonnet xhigh, folder plugins, branch main; 75% context 750K/1M, $2.50, 2m 5s, no warning" width="100%">
   </picture>
 </p>
+<p align="center"><sub>1M context · warning silent by default</sub></p>
 
 <p align="center">
   <picture>
@@ -30,6 +32,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
     <img src="assets/statusline-narrow-light.png" alt="Small terminal status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="60%">
   </picture>
 </p>
+<p align="center"><sub>Small terminal · COLUMNS=35</sub></p>
 
 It shows:
 
