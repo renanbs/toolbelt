@@ -81,7 +81,7 @@ jq empty "$tmp" 2>/dev/null || { rm -f "$tmp"; die "generated settings are inval
 chmod 644 "$tmp" 2>/dev/null || true
 mv "$tmp" "$SETTINGS" || die "cannot write $SETTINGS"
 
-printf '{}\n' | "$TARGET" >/dev/null 2>&1 || die "installed statusline did not run"
+printf '{}\n' | TOOLBELT_USAGE_API=0 "$TARGET" >/dev/null 2>&1 || die "installed statusline did not run"
 
 DOCTOR="$PLUGIN_ROOT/scripts/doctor.sh"
 if [ -f "$DOCTOR" ]; then

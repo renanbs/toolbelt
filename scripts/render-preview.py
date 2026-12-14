@@ -264,7 +264,7 @@ def annotated_page(text, palette, title):
         (tok("$0.50", "yellow"), "session cost"),
         (tok(" 1m 1s"), "session duration"),
         (tok("↳ sub-agents: …", "muted", True), "tokens by model family"),
-        (tok("󰔟 5h 42% ↻ 1h12m", "green"), "5h/7d rate limits; ↻ reset countdown"),
+        (tok("󰔟 ") + tok("5h ", "green") + tok("████", "green") + tok("░░░░░░", "text", True) + tok(" 42% ", "green") + tok("↻ 1h12m", "text", True), "5h/7d rate limits; ↻ reset countdown"),
     ]
     cells = "\n".join(
         f'<div class="item"><span>{token}</span><span class="desc">{html.escape(desc)}</span></div>'

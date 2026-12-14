@@ -2,6 +2,21 @@
 
 All notable changes to Toolbelt are documented here.
 
+## [Unreleased]
+
+## [0.8.0] - 2026-12-14
+
+### Added
+
+- Fallback Claude usage fetch for payloads without rate-limit windows (e.g. Enterprise seats): a detached `--fetch-usage` subcommand reads the subscription OAuth token (`.credentials.json`, or the macOS Keychain via `security`), queries the OAuth usage endpoint, and caches normalized 5h/7d/monthly windows for 300 seconds. The status line renders the monthly spend cap as `30d NN%` when the payload exposes no windows.
+- `usage_api` config key / `TOOLBELT_USAGE_API` env, default `1`; `0` disables the fetch entirely. The render path itself never touches the network, and API-key/Bedrock/Vertex setups (no OAuth token) never fetch.
+- Doctor check for the usage fallback credentials.
+- Rate windows now render as 10-block mini-bars like the context bar (filled blocks colored, empty blocks dimmed), with the monthly window also showing spent/cap money when width allows. The rate line cascades by width: bars + countdowns → bars → text + countdowns → plain text → hidden.
+
+### Tests
+
+- New `usage-api.test.sh` suite: spend/legacy-extra-usage mapping, Pro window suppression, detached spawn, opt-out, malformed/missing-token handling, Keychain service naming with stubbed `security`, and a loopback HTTP 401 backoff test.
+
 ## [0.7.0] - 2026-12-11
 
 ### Added

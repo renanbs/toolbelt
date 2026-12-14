@@ -113,7 +113,7 @@ else
   else
     bad script_executable "status-line script is not executable"
   fi
-  if printf '{}\n' | "$TARGET" >/dev/null 2>&1; then
+  if printf '{}\n' | TOOLBELT_USAGE_API=0 "$TARGET" >/dev/null 2>&1; then
     ok script_runs "status-line script runs with an empty payload"
   else
     bad script_runs "status-line script failed with an empty payload"
@@ -139,7 +139,7 @@ if [ -f "$CONFIG_FILE" ]; then
       icons)
         case "$cfg_value" in nerd|ascii) ;; *) config_problems="${config_problems}icons must be nerd|ascii; " ;; esac
         ;;
-      git_dirty|warn_1m)
+      git_dirty|warn_1m|usage_api)
         case "$cfg_value" in 0|1) ;; *) config_problems="${config_problems}${cfg_key} must be 0|1; " ;; esac
         ;;
       color)
@@ -195,6 +195,28 @@ else
   rm -f "$probe" 2>/dev/null
   bad cache "cache directory is not writable: $cache_dir"
 fi
+
+usage_api=${TOOLBELT_USAGE_API:-}
+if [ -z "$usage_api" ] && [ -f "$CONFIG_FILE" ]; then
+  usage_api=$(grep -E '^[[:space:]]*usage_api[[:space:]]*=' "$CONFIG_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '[:space:]')
+fi
+case "${usage_api:-1}" in
+  0)
+    ok usage_api "Claude usage API fallback disabled (usage_api=0)"
+    ;;
+  1)
+    if [ -f "$CONFIG_DIR/.credentials.json" ]; then
+      ok usage_credentials "Claude credentials file found for the usage fallback"
+    elif [ "$(uname -s)" = "Darwin" ] && command -v security >/dev/null 2>&1; then
+      ok usage_credentials "macOS Keychain tool found for the usage fallback (item is read on first fetch)"
+    else
+      note usage_credentials "no Claude OAuth credentials found (credentials file or macOS Keychain); the Enterprise monthly fallback is unavailable"
+    fi
+    ;;
+  *)
+    note usage_api "usage_api must be 0|1 (got '$usage_api')"
+    ;;
+esac
 
 ok_flag=false
 [ "$fail" -eq 0 ] && ok_flag=true

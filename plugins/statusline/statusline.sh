@@ -4,12 +4,309 @@
 # Config: ~/.config/toolbelt/statusline.conf (or $TOOLBELT_CONFIG).
 # Env overrides: TOOLBELT_ICONS=ascii|nerd, NO_COLOR=1, TOOLBELT_WARN_1M=1,
 # TOOLBELT_SEGMENTS=effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits,
-# TOOLBELT_GIT_DIRTY=0.
+# TOOLBELT_GIT_DIRTY=0, TOOLBELT_USAGE_API=0 (0 disables the fallback OAuth usage fetch).
 # Width: COLUMNS limits each line; lower-priority segments drop until it fits.
+
+# Detached Claude OAuth usage fetcher. The render path never touches the network:
+# when the payload has no rate-limit windows (e.g. Enterprise seats), it spawns
+# this subcommand detached, which reads the subscription OAuth token (macOS
+# Keychain or .credentials.json), queries the OAuth usage endpoint, and writes
+# a normalized cache the next render reads. Always exits 0 and stays silent.
+if [ "${1:-}" = "--fetch-usage" ]; then
+  fetch_cache_root=${TMPDIR:-/tmp}
+  fetch_cache_root=${fetch_cache_root%/}
+  [ -n "$fetch_cache_root" ] || fetch_cache_root=/tmp
+  fetch_cache_dir="$fetch_cache_root/claude-statusline-${UID:-0}"
+  mkdir -p "$fetch_cache_dir" 2>/dev/null && chmod 700 "$fetch_cache_dir" 2>/dev/null || exit 0
+  fetch_lock_dir="$fetch_cache_dir/claude-usage.lock.d"
+  trap 'rmdir "$fetch_lock_dir" 2>/dev/null || true' EXIT
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$fetch_cache_dir" <<'PY' || true
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+cache_dir = sys.argv[1]
+usage_file = os.path.join(cache_dir, "claude-usage.json")
+retry_file = os.path.join(cache_dir, "claude-usage-retry-after")
+now = int(time.time())
+
+
+def suppress(seconds):
+    try:
+        tmp = retry_file + ".tmp.%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as handle:
+            handle.write(str(now + int(seconds)))
+        os.replace(tmp, retry_file)
+    except OSError:
+        pass
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def clamp_pct(value):
+    return min(100.0, max(0.0, float(value)))
+
+
+def parse_reset_ms(value):
+    if is_number(value):
+        return int(value) if value > 10_000_000_000 else int(value * 1000)
+    if isinstance(value, str) and value.strip():
+        text = value.strip()
+        try:
+            numeric = float(text)
+        except ValueError:
+            try:
+                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return int(parsed.timestamp() * 1000)
+        return int(numeric) if numeric > 10_000_000_000 else int(numeric * 1000)
+    return None
+
+
+def map_window(raw, minutes):
+    if not isinstance(raw, dict) or not is_number(raw.get("used_percentage")):
+        return None
+    return {
+        "usedPercent": clamp_pct(raw["used_percentage"]),
+        "resetsAt": parse_reset_ms(raw.get("resets_at")),
+        "windowMinutes": minutes,
+    }
+
+
+def money_to_major(money):
+    if is_number(money):
+        return float(money)
+    if not isinstance(money, dict) or not is_number(money.get("amount_minor")):
+        return None
+    exponent = money.get("exponent", 2)
+    if exponent is None:
+        exponent = 2
+    if not isinstance(exponent, int) or isinstance(exponent, bool) or not 0 <= exponent <= 6:
+        return None
+    return float(money["amount_minor"]) / (10 ** exponent)
+
+
+def currency_of(*values):
+    for value in values:
+        if isinstance(value, dict):
+            currency = value.get("currency")
+            if isinstance(currency, str) and currency.strip():
+                return currency.strip()
+    return "USD"
+
+
+def map_spend(spend):
+    if not isinstance(spend, dict):
+        return None
+    spent = money_to_major(spend.get("used"))
+    limit = money_to_major(spend.get("limit"))
+    cap = spend.get("cap")
+    if limit is None and isinstance(cap, dict):
+        limit = money_to_major(cap.get("money"))
+    balance = money_to_major(spend.get("balance"))
+    if limit is None and balance is None:
+        return None
+    if is_number(spend.get("percent")):
+        spent_pct = clamp_pct(spend["percent"])
+    elif spent is not None and limit is not None and limit > 0:
+        spent_pct = clamp_pct(spent / limit * 100)
+    else:
+        spent_pct = None
+    return {
+        "balance": balance,
+        "currency": currency_of(spend.get("used"), spend.get("limit"), cap.get("money") if isinstance(cap, dict) else None),
+        "enabled": spend.get("enabled") is True,
+        "spent": spent,
+        "spendLimit": limit,
+        "spentPercent": spent_pct,
+    }
+
+
+def map_legacy(extra):
+    if not isinstance(extra, dict):
+        return None
+    limit = money_to_major({"amount_minor": extra.get("monthly_limit"), "exponent": extra.get("decimal_places")})
+    if limit is None:
+        return None
+    spent = money_to_major({"amount_minor": extra.get("used_credits"), "exponent": extra.get("decimal_places")})
+    if limit > 0 and spent is not None:
+        spent_pct = clamp_pct(spent / limit * 100)
+    elif is_number(extra.get("utilization")):
+        spent_pct = clamp_pct(extra["utilization"])
+    else:
+        spent_pct = None
+    return {
+        "balance": None,
+        "currency": currency_of(extra),
+        "enabled": extra.get("is_enabled") is True,
+        "spent": spent,
+        "spendLimit": limit,
+        "spentPercent": spent_pct,
+    }
+
+
+def spend_window(extra):
+    if not extra or not is_number(extra.get("spentPercent")) or not is_number(extra.get("spendLimit")) or extra["spendLimit"] <= 0:
+        return None
+    return {"usedPercent": extra["spentPercent"], "resetsAt": None, "windowMinutes": 43200}
+
+
+def normalize(data):
+    if not isinstance(data, dict):
+        return None
+    session = map_window(data.get("five_hour"), 300)
+    weekly = map_window(data.get("seven_day"), 10080)
+    extra = map_spend(data.get("spend")) or map_legacy(data.get("extra_usage"))
+    # Enterprise seats have no 5h/7d windows; their monthly spend cap is the only limit that binds.
+    monthly = None if (session or weekly) else spend_window(extra)
+    if not session and not weekly and not monthly and not extra:
+        return None
+    return {"fetchedAt": now * 1000, "session": session, "weekly": weekly, "monthly": monthly, "extraUsage": extra}
+
+
+def oauth_candidate(text):
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    oauth = data.get("claudeAiOauth") if isinstance(data, dict) else None
+    if not isinstance(oauth, dict):
+        return None
+    token = oauth.get("accessToken")
+    if not isinstance(token, str) or not token.strip():
+        return None
+    expires_at = oauth.get("expiresAt")
+    return (float(expires_at) if is_number(expires_at) else 0.0, token.strip())
+
+
+def token_candidates():
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    custom = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
+    candidates = []
+    security = shutil.which("security")
+    if security:
+        account_raw = os.environ.get("USER") or os.environ.get("USERNAME") or ""
+        if not account_raw:
+            try:
+                import getpass
+                account_raw = getpass.getuser()
+            except Exception:
+                account_raw = ""
+        account = account_raw if re.fullmatch(r"[A-Za-z0-9._-]+", account_raw or "") else "claude-code-user"
+        service = "Claude Code-credentials"
+        if custom:
+            suffix = hashlib.sha256(unicodedata.normalize("NFC", config_dir).encode("utf-8")).hexdigest()[:8]
+            service = service + "-" + suffix
+        try:
+            result = subprocess.run(
+                [security, "find-generic-password", "-s", service, "-a", account, "-w"],
+                capture_output=True, text=True, timeout=3, stdin=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            result = None
+        if result is not None and result.returncode == 0 and result.stdout.strip():
+            candidate = oauth_candidate(result.stdout)
+            if candidate:
+                candidates.append(candidate)
+    try:
+        with open(os.path.join(config_dir, ".credentials.json"), encoding="utf-8") as handle:
+            candidate = oauth_candidate(handle.read())
+    except OSError:
+        candidate = None
+    if candidate:
+        candidates.append(candidate)
+    return candidates
+
+
+def fetch_data(token):
+    fixture = os.environ.get("TOOLBELT_USAGE_FIXTURE_FILE")
+    if fixture:
+        with open(fixture, encoding="utf-8") as handle:
+            return json.load(handle)
+    url = os.environ.get("TOOLBELT_USAGE_URL") or "https://api.anthropic.com/api/oauth/usage"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": "Bearer " + token,
+            "anthropic-beta": "oauth-2025-04-20",
+            "User-Agent": "claude-code/2.1.0",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.loads(response.read(1_000_000).decode("utf-8"))
+
+
+def main():
+    candidates = token_candidates()
+    if not candidates:
+        # API-key / Bedrock / Vertex setups have no subscription OAuth token; nothing to fetch.
+        suppress(300)
+        return
+    token = max(candidates, key=lambda candidate: candidate[0])[1]
+    try:
+        data = fetch_data(token)
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403):
+            suppress(3600)
+        elif error.code == 429:
+            retry_after = error.headers.get("Retry-After") if error.headers else None
+            try:
+                seconds = int(retry_after) if retry_after else 300
+            except (TypeError, ValueError):
+                seconds = 300
+            suppress(max(60, min(seconds, 3600)) if seconds > 0 else 300)
+        else:
+            suppress(300)
+        return
+    except Exception:
+        suppress(300)
+        return
+    normalized = normalize(data)
+    if normalized is None:
+        suppress(300)
+        return
+    try:
+        tmp = usage_file + ".tmp.%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(normalized, handle, separators=(",", ":"))
+        os.replace(tmp, usage_file)
+        try:
+            os.remove(retry_file)
+        except OSError:
+            pass
+    except OSError:
+        suppress(300)
+
+
+try:
+    main()
+except Exception:
+    pass
+PY
+  fi
+  exit 0
+fi
 
 input=$(cat 2>/dev/null || true)
 trap 'exit 0' EXIT
-TOOLBELT_SCRIPT_VERSION="0.7.0"
+TOOLBELT_SCRIPT_VERSION="0.8.0"
 
 # Optional config file. Environment variables take precedence.
 config_file=${TOOLBELT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/toolbelt/statusline.conf}
@@ -18,6 +315,7 @@ cfg_segments=""
 cfg_git_dirty=""
 cfg_warn_1m=""
 cfg_color=""
+cfg_usage_api=""
 if [ -f "$config_file" ]; then
   while IFS='=' read -r cfg_key cfg_value || [ -n "$cfg_key" ]; do
     cfg_key=${cfg_key%$'\r'}
@@ -28,6 +326,7 @@ if [ -f "$config_file" ]; then
       segments) cfg_segments=$cfg_value ;;
       git_dirty) cfg_git_dirty=$cfg_value ;;
       warn_1m) cfg_warn_1m=$cfg_value ;;
+      usage_api) cfg_usage_api=$cfg_value ;;
       color) cfg_color=$cfg_value ;;
     esac
   done < "$config_file"
@@ -36,6 +335,10 @@ fi
 [ -n "${TOOLBELT_SEGMENTS+x}" ] || TOOLBELT_SEGMENTS=${cfg_segments:-effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits}
 [ -n "${TOOLBELT_GIT_DIRTY+x}" ] || TOOLBELT_GIT_DIRTY=${cfg_git_dirty:-1}
 [ -n "${TOOLBELT_WARN_1M+x}" ] || TOOLBELT_WARN_1M=${cfg_warn_1m:-0}
+# Fallback OAuth usage fetch: default on, but only spawns when the payload
+# carries no rate-limit windows. Set 0 to opt out of the network fetch entirely.
+[ -n "${TOOLBELT_USAGE_API+x}" ] || TOOLBELT_USAGE_API=${cfg_usage_api:-1}
+case "$TOOLBELT_USAGE_API" in 0|1) ;; *) TOOLBELT_USAGE_API=1 ;; esac
 if [ -z "${NO_COLOR+x}" ] && [ "$cfg_color" = "never" ]; then
   NO_COLOR=1
 fi
@@ -60,6 +363,10 @@ session_id=""
 effort=""
 rate5=""
 rate7=""
+rate30=""
+rate30_spent=""
+rate30_limit=""
+rate30_currency=""
 reset5=""
 reset7=""
 pr_number=""
@@ -222,6 +529,59 @@ color_for_pct() {
   fi
 }
 
+# Splits a percentage into 10-block bar parts (globals bar_filled_str/bar_empty_str).
+pct_bar_parts() {
+  local p=$1 filled i
+  case "$p" in ''|'-'|*[!0-9-]*) p=0 ;; esac
+  if [ "$p" -lt 0 ]; then p=0; fi
+  if [ "$p" -gt 100 ]; then p=100; fi
+  filled=$((p * 10 / 100))
+  bar_filled_str=""
+  bar_empty_str=""
+  i=0
+  while [ "$i" -lt "$filled" ]; do
+    bar_filled_str="${bar_filled_str}█"
+    i=$((i + 1))
+  done
+  while [ "$i" -lt 10 ]; do
+    bar_empty_str="${bar_empty_str}░"
+    i=$((i + 1))
+  done
+}
+
+# Compact money for the monthly spend cap: $840, $2k, €1.2k. Empty on bad input.
+money_fmt() {
+  local currency=$1 amount=$2 symbol intpart frac major minor
+  case "$amount" in ''|*[!0-9.]*) return 0 ;; esac
+  intpart=${amount%%.*}
+  case "$amount" in
+    *.*) frac=${amount#*.} ;;
+    *) frac="" ;;
+  esac
+  [ -n "$intpart" ] || intpart=0
+  case "$currency" in
+    USD|"") symbol='$' ;;
+    EUR) symbol='€' ;;
+    GBP) symbol='£' ;;
+    JPY) symbol='¥' ;;
+    BRL) symbol='R$' ;;
+    *) symbol="${currency} " ;;
+  esac
+  if [ "$intpart" -ge 1000 ]; then
+    major=$((intpart / 1000))
+    minor=$(((intpart % 1000) / 100))
+    if [ "$minor" -eq 0 ]; then
+      printf '%s%sk' "$symbol" "$major"
+    else
+      printf '%s%s.%sk' "$symbol" "$major" "$minor"
+    fi
+  elif [ -n "$frac" ] && [ "$frac" != "0" ]; then
+    printf '%s%s.%s' "$symbol" "$intpart" "$frac"
+  else
+    printf '%s%s' "$symbol" "$intpart"
+  fi
+}
+
 rate_reset() {
   local reset=$1 now secs days hours mins
   case "$reset" in ''|*[!0-9]*) return 0 ;; esac
@@ -295,7 +655,8 @@ if [ "$cache_enabled" = "1" ]; then
 fi
 
 cache_is_fresh() {
-  local file=$1 mtime age now
+  local file=$1 ttl=${2:-5} mtime age now
+  case "$ttl" in ''|*[!0-9]*) ttl=5 ;; esac
   [ -f "$file" ] || return 1
   mtime=$(stat -c %Y "$file" 2>/dev/null)
   case "$mtime" in
@@ -309,7 +670,7 @@ cache_is_fresh() {
     ''|*[!0-9]*) return 1 ;;
   esac
   age=$((now - mtime))
-  [ "$age" -ge 0 ] && [ "$age" -lt 5 ]
+  [ "$age" -ge 0 ] && [ "$age" -lt "$ttl" ]
 }
 
 cache_write() {
@@ -322,6 +683,69 @@ cache_write() {
   rm -f "$tmp" 2>/dev/null
   return 1
 }
+
+# Fallback usage cache (Enterprise seats expose no payload windows). Only runs
+# when the payload carried neither window; a payload window means zero network.
+usage_cache="$cache_dir/claude-usage.json"
+usage_retry_file="$cache_dir/claude-usage-retry-after"
+usage_lock_dir="$cache_dir/claude-usage.lock.d"
+if [ "${TOOLBELT_USAGE_API:-1}" = "1" ] && [ "$cache_enabled" = "1" ] \
+  && has_segment rate_limits && [ -z "$rate5" ] && [ -z "$rate7" ]; then
+  if [ -f "$usage_cache" ] && [ -n "$JQ_BIN" ]; then
+    while IFS='|' read -r cached5 cached5_reset cached7 cached7_reset cached30 cached30_spent cached30_limit cached30_currency; do
+      [ -n "$cached5" ] && { rate5=$cached5; reset5=$cached5_reset; }
+      [ -n "$cached7" ] && { rate7=$cached7; reset7=$cached7_reset; }
+      if [ -n "$cached30" ]; then
+        rate30=$cached30
+        rate30_spent=$cached30_spent
+        rate30_limit=$cached30_limit
+        rate30_currency=$cached30_currency
+      fi
+    done < <("$JQ_BIN" -r '
+      def pct($v): if ($v | type) == "number" then (($v | floor) | if . < 0 then 0 elif . > 100 then 100 else . end | tostring) else "" end;
+      def epoch_s($v): if ($v | type) == "number" then (($v / 1000) | floor | tostring) else "" end;
+      def numstr($v): if ($v | type) == "number" then ($v | tostring) else "" end;
+      def curstr($v): if ($v | type) == "string" then ($v | gsub("\\|"; "")) else "" end;
+      [pct(.session.usedPercent), epoch_s(.session.resetsAt),
+       pct(.weekly.usedPercent), epoch_s(.weekly.resetsAt),
+       pct(.monthly.usedPercent),
+       numstr(.extraUsage.spent), numstr(.extraUsage.spendLimit), curstr(.extraUsage.currency)] | join("|")
+    ' "$usage_cache" 2>/dev/null)
+  fi
+  if ! cache_is_fresh "$usage_cache" 300; then
+    usage_now=$(date +%s 2>/dev/null || true)
+    case "$usage_now" in ''|*[!0-9]*) usage_now=0 ;; esac
+    usage_suppressed=0
+    if [ -f "$usage_retry_file" ]; then
+      usage_retry_until=$(cat "$usage_retry_file" 2>/dev/null || true)
+      case "$usage_retry_until" in ''|*[!0-9]*) ;; *)
+        [ "$usage_now" -gt 0 ] && [ "$usage_retry_until" -gt "$usage_now" ] && usage_suppressed=1 ;;
+      esac
+    fi
+    if [ "$usage_suppressed" = "0" ] && command -v python3 >/dev/null 2>&1; then
+      usage_lock=0
+      if mkdir "$usage_lock_dir" 2>/dev/null; then
+        usage_lock=1
+      else
+        usage_lock_mtime=$(stat -c %Y "$usage_lock_dir" 2>/dev/null)
+        case "$usage_lock_mtime" in ''|*[!0-9]*) usage_lock_mtime=$(stat -f %m "$usage_lock_dir" 2>/dev/null) ;; esac
+        case "$usage_lock_mtime" in ''|*[!0-9]*) ;;
+          *) if [ "$usage_now" -gt 0 ] && [ $((usage_now - usage_lock_mtime)) -ge 60 ]; then
+               rmdir "$usage_lock_dir" 2>/dev/null && mkdir "$usage_lock_dir" 2>/dev/null && usage_lock=1
+             fi ;;
+        esac
+      fi
+      if [ "$usage_lock" = "1" ]; then
+        usage_config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+        if [ -f "$usage_config_dir/.credentials.json" ] || command -v security >/dev/null 2>&1; then
+          nohup "$0" --fetch-usage </dev/null >/dev/null 2>&1 &
+        else
+          rmdir "$usage_lock_dir" 2>/dev/null || true
+        fi
+      fi
+    fi
+  fi
+fi
 
 branch=""
 dirty=""
@@ -464,34 +888,9 @@ if [ "${TOOLBELT_WARN_1M:-0}" = "1" ] && [ "$ctx" -eq 1000000 ]; then
   warn_plain="${ICON_WARN} 1M context"
 fi
 
-if [ "$pct" -ge 90 ]; then
-  bar_color=$RED
-elif [ "$pct" -ge 70 ]; then
-  bar_color=$YELLOW
-else
-  bar_color=$GREEN
-fi
-bar_pct=$pct
-if [ "$bar_pct" -gt 100 ]; then
-  bar_pct=100
-fi
-filled=$((bar_pct * 10 / 100))
-if [ "$filled" -gt 10 ]; then
-  filled=10
-fi
-if [ "$filled" -lt 0 ]; then
-  filled=0
-fi
-bar=""
-i=0
-while [ "$i" -lt 10 ]; do
-  if [ "$i" -lt "$filled" ]; then
-    bar="${bar}█"
-  else
-    bar="${bar}░"
-  fi
-  i=$((i + 1))
-done
+bar_color=$(color_for_pct "$pct")
+pct_bar_parts "$pct"
+bar="${bar_filled_str}${bar_empty_str}"
 
 line1_build() {
   local use_effort=$1 use_folder=$2 use_branch=$3 use_pr=$4 use_worktree=$5
@@ -608,41 +1007,61 @@ if has_segment subagents && [ -n "$sub_summary" ] && [ "${#sub_summary}" -le "$w
   printf '%s%s%s\n' "$DIM" "$sub_summary" "$RESET"
 fi
 
+# Appends one rate window at the given richness level:
+#   3 = mini-bar + reset countdown (+ spent/cap money on 30d)
+#   2 = mini-bar only
+#   1 = text + reset countdown
+#   0 = text only
+rate_append() {
+  local level=$1 label=$2 p=$3 resets_in=$4 color reset_txt money_spent money_limit
+  color=$(color_for_pct "$p")
+  if [ -n "$rate_line" ]; then
+    rate_line="${rate_line} · "
+    rate_plain="${rate_plain} · "
+  fi
+  if [ "$level" -ge 2 ]; then
+    pct_bar_parts "$p"
+    rate_line="${rate_line}${color}${label} ${RESET}${color}${bar_filled_str}${RESET}${DIM}${bar_empty_str}${RESET} ${color}${p}%${RESET}"
+    rate_plain="${rate_plain}${label} ${bar_filled_str}${bar_empty_str} ${p}%"
+  else
+    rate_line="${rate_line}${color}${label} ${p}%${RESET}"
+    rate_plain="${rate_plain}${label} ${p}%"
+  fi
+  if [ "$level" = "3" ] || [ "$level" = "1" ]; then
+    reset_txt=$(rate_reset "$resets_in")
+    if [ -n "$reset_txt" ]; then
+      rate_line="${rate_line} ${DIM}↻ ${reset_txt}${RESET}"
+      rate_plain="${rate_plain} ↻ ${reset_txt}"
+    fi
+  fi
+  if [ "$level" = "3" ] && [ "$label" = "30d" ] && [ -n "$rate30_spent" ] && [ -n "$rate30_limit" ]; then
+    money_spent=$(money_fmt "$rate30_currency" "$rate30_spent")
+    money_limit=$(money_fmt "$rate30_currency" "$rate30_limit")
+    if [ -n "$money_spent" ] && [ -n "$money_limit" ]; then
+      rate_line="${rate_line} ${DIM}·${RESET} ${YELLOW}${money_spent}/${money_limit}${RESET}"
+      rate_plain="${rate_plain} · ${money_spent}/${money_limit}"
+    fi
+  fi
+}
+
 rate_build() {
-  local with_resets=$1 reset
+  local level=$1
   rate_line=""
   rate_plain=""
-  if [ -n "$rate5" ]; then
-    rate_line="$(color_for_pct "$rate5")5h ${rate5}%${RESET}"
-    rate_plain="5h ${rate5}%"
-    if [ "$with_resets" = "1" ]; then
-      reset=$(rate_reset "$reset5")
-      if [ -n "$reset" ]; then
-        rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
-        rate_plain="${rate_plain} ↻ ${reset}"
-      fi
-    fi
-  fi
-  if [ -n "$rate7" ]; then
-    if [ -n "$rate_line" ]; then
-      rate_line="${rate_line} · "
-      rate_plain="${rate_plain} · "
-    fi
-    rate_line="${rate_line}$(color_for_pct "$rate7")7d ${rate7}%${RESET}"
-    rate_plain="${rate_plain}7d ${rate7}%"
-    if [ "$with_resets" = "1" ]; then
-      reset=$(rate_reset "$reset7")
-      if [ -n "$reset" ]; then
-        rate_line="${rate_line} ${DIM}↻ ${reset}${RESET}"
-        rate_plain="${rate_plain} ↻ ${reset}"
-      fi
-    fi
-  fi
+  [ -n "$rate5" ] && rate_append "$level" "5h" "$rate5" "$reset5"
+  [ -n "$rate7" ] && rate_append "$level" "7d" "$rate7" "$reset7"
+  [ -n "$rate30" ] && rate_append "$level" "30d" "$rate30" ""
   rate_plain="${ICON_RATE} ${rate_plain}"
 }
 
-if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ]; }; then
-  rate_build 1
+if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ] || [ -n "$rate30" ]; }; then
+  rate_build 3
+  if [ "${#rate_plain}" -gt "$width_limit" ]; then
+    rate_build 2
+  fi
+  if [ "${#rate_plain}" -gt "$width_limit" ]; then
+    rate_build 1
+  fi
   if [ "${#rate_plain}" -gt "$width_limit" ]; then
     rate_build 0
   fi

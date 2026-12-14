@@ -41,7 +41,11 @@ It shows:
 - session cost and duration;
 - an optional 1M context warning (`TOOLBELT_WARN_1M=1`; silent by default);
 - a dim sub-agent summary grouped by model family;
-- 5h/7d rate limits with reset countdowns when the payload exposes `rate_limits`.
+- 5h/7d rate limits as 10-block mini-bars with reset countdowns when the payload
+  exposes `rate_limits` (bar → countdown → plain text as width shrinks);
+- a `30d` monthly segment from the Claude usage fallback when the payload
+  exposes no windows at all (e.g. Enterprise seats, whose only binding limit
+  is the monthly spend cap).
 
 The status line prints up to four lines. It measures each line against `COLUMNS`
 and drops lower-priority segments until it fits. Line 1 drops worktree, PR,
@@ -88,9 +92,17 @@ abort the install, while warnings (missing optional config, no Nerd Font) do not
 - a Nerd Font for the default icons (optional with `TOOLBELT_ICONS=ascii`)
 
 The script runs locally. It reads the status-line JSON from stdin and, for the
-sub-agent line, the session's local sub-agent transcripts. It makes no network
-requests. It keeps a 5-second cache and prunes cache files older than 7 days at
-most once a day.
+sub-agent line, the session's local sub-agent transcripts. The render path
+makes no network requests. One exception: when the payload exposes no
+rate-limit windows and `usage_api` is enabled (the default), a detached
+background fetch reads the Claude subscription OAuth token (macOS Keychain,
+or `.credentials.json` under `${CLAUDE_CONFIG_DIR:-~/.claude}`), queries the
+OAuth usage endpoint, and caches the normalized windows for 300 seconds; the
+monthly spend cap then renders as a `30d` mini-bar with spent/cap money
+(e.g. `30d ████░░░░░░ 42% · $840/$2k`). API-key/Bedrock/Vertex setups
+have no OAuth token and never fetch. Set `usage_api=0` to disable this
+entirely. It keeps a 5-second cache (300 seconds for the usage cache) and
+prunes cache files older than 7 days at most once a day.
 
 ## Configuration
 
@@ -103,6 +115,7 @@ icons=nerd
 segments=effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits
 git_dirty=1
 warn_1m=0
+usage_api=1
 color=auto
 ```
 
@@ -110,6 +123,9 @@ color=auto
 - `segments=...` — comma-separated segments. The default is `effort,folder,branch,pr,worktree,context,cost,duration,warning,subagents,rate_limits`.
 - `git_dirty=0|1` — show `*N` for N dirty files.
 - `warn_1m=0|1` — opt in to the 1M context warning.
+- `usage_api=0|1` — fallback usage fetch (default `1`): only runs when the
+  payload carries no `five_hour`/`seven_day` windows. `0` disables the network
+  fetch entirely (see above).
 - `color=auto|never` — `never` is the same as `NO_COLOR=1`.
 
 Environment overrides:
@@ -119,6 +135,7 @@ Environment overrides:
 - `TOOLBELT_WARN_1M=1` — show the 1M context warning (silent by default).
 - `TOOLBELT_SEGMENTS=context,cost,duration` — show only these segments.
 - `TOOLBELT_GIT_DIRTY=0` — hide the dirty marker.
+- `TOOLBELT_USAGE_API=0` — disable the fallback usage fetch.
 - `COLUMNS` — each line is fitted dynamically; lower-priority segments drop until it fits.
 
 The rate-limit line only appears when the payload includes `.rate_limits` and the
@@ -132,7 +149,8 @@ The rate-limit line only appears when the payload includes `.rate_limits` and th
 
 Runs read-only checks for `settings.json`, the script, permissions, `jq`,
 `python3`, `git`, Nerd Fonts, the cache directory, an empty payload, the live
-script version, and config keys/values. It does not change settings.
+script version, config keys/values, and the usage fallback credentials. It
+does not change settings.
 
 For automation, `--json` prints one object with `ok`, `pass`, `warn`, `fail`, and
 a `checks` array:
@@ -152,6 +170,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh" --json
 - **Sub-agent line missing:** the session may have no sub-agent transcripts yet, the 5-second cache has not expired, or the line did not fit `COLUMNS`; the transcript layout is best-effort.
 - **Dirty `*N` never appears:** `TOOLBELT_GIT_DIRTY=0` or `git_dirty=0` is set; the branch cache also has a 5-second TTL.
 - **Rate limits missing:** the payload may not include `rate_limits`, the segment is disabled, or the line did not fit `COLUMNS`.
+- **Monthly `30d` missing on Enterprise/no-window payloads:** the fallback needs `usage_api` enabled (default) plus Claude OAuth credentials (`.credentials.json`, or the macOS Keychain item) — `/statusline:doctor` reports whether they were found. The first render after the 300-second cache expires omits the segment while the background fetch runs; the next refresh shows it. API-key billing has no subscription windows to show.
 - **Reset countdown missing:** the payload has no `resets_at`, or the reset was dropped to fit `COLUMNS`.
 - **PR/worktree missing:** the payload lacks `.pr.number`/`.workspace.git_worktree`, the segment is disabled, or the line did not fit `COLUMNS`.
 - **A segment is missing:** check `TOOLBELT_SEGMENTS` or the config file, and `COLUMNS`; lower-priority segments are dropped to fit. The default includes all segments.

@@ -7,9 +7,12 @@ saved_icons=${TOOLBELT_ICONS-}
 saved_warn_1m=${TOOLBELT_WARN_1M-}
 saved_segments=${TOOLBELT_SEGMENTS-}
 saved_git_dirty=${TOOLBELT_GIT_DIRTY-}
+saved_usage_api=${TOOLBELT_USAGE_API-}
 saved_config=${TOOLBELT_CONFIG-}
 saved_columns=${COLUMNS-}
-unset NO_COLOR TOOLBELT_ICONS TOOLBELT_WARN_1M TOOLBELT_SEGMENTS TOOLBELT_GIT_DIRTY
+unset NO_COLOR TOOLBELT_ICONS TOOLBELT_WARN_1M TOOLBELT_SEGMENTS TOOLBELT_GIT_DIRTY TOOLBELT_USAGE_API
+# The payload-driven suite must never spawn the background usage fetcher.
+export TOOLBELT_USAGE_API=0
 
 SCRIPT=${SCRIPT:-"$(cd "$(dirname "$0")/.." && pwd)/statusline.sh"}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/statusline-test.XXXXXX")
@@ -333,7 +336,7 @@ jq --argjson f "$five_reset" --argjson s "$seven_reset" \
 mv "$p12.tmp" "$p12"
 exp_p12="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
 ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
-${DIM}󰔟${RESET} ${GREEN}5h 42%${RESET} ${DIM}↻ 1h12m${RESET} · ${GREEN}7d 18%${RESET} ${DIM}↻ 2d3h${RESET}"
+${DIM}󰔟${RESET} ${GREEN}5h ${RESET}${GREEN}████${RESET}${DIM}░░░░░░${RESET} ${GREEN}42%${RESET} ${DIM}↻ 1h12m${RESET} · ${GREEN}7d ${RESET}${GREEN}█${RESET}${DIM}░░░░░░░░░${RESET} ${GREEN}18%${RESET} ${DIM}↻ 2d3h${RESET}"
 check "20. rate limits" "$p12" "$exp_p12" "$WORK"
 
 p13="$WORK/p13.json"
@@ -386,6 +389,7 @@ if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset 
 if [ -n "$saved_warn_1m" ]; then export TOOLBELT_WARN_1M="$saved_warn_1m"; else unset TOOLBELT_WARN_1M; fi
 if [ -n "$saved_segments" ]; then export TOOLBELT_SEGMENTS="$saved_segments"; else unset TOOLBELT_SEGMENTS; fi
 if [ -n "$saved_git_dirty" ]; then export TOOLBELT_GIT_DIRTY="$saved_git_dirty"; else unset TOOLBELT_GIT_DIRTY; fi
+if [ -n "$saved_usage_api" ]; then export TOOLBELT_USAGE_API="$saved_usage_api"; else unset TOOLBELT_USAGE_API; fi
 if [ -n "$saved_config" ]; then export TOOLBELT_CONFIG="$saved_config"; else unset TOOLBELT_CONFIG; fi
 if [ -n "$saved_columns" ]; then export COLUMNS="$saved_columns"; else unset COLUMNS; fi
 
