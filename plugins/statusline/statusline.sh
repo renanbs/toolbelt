@@ -355,6 +355,7 @@ dir=""
 pct=0
 ctx=200000
 used=0
+full_pct=0
 cost_fmt="0.00"
 mins=0
 secs=0
@@ -392,6 +393,7 @@ JQ_BIN=$(command -v jq 2>/dev/null || true)
   IFS= read -r -d '' reset7
   IFS= read -r -d '' pr_number
   IFS= read -r -d '' worktree
+  IFS= read -r -d '' full_pct
 } < <("$JQ_BIN" -j '
 def text: if type == "string" then gsub("\u0000"; "") else "" end;
 def line_text: text | gsub("[\r\n]"; " ");
@@ -417,6 +419,7 @@ def clamp0: if . < 0 then 0 else . end;
    end) as $used_raw
 | (if $used_raw > 0 then ($used_raw | floor | clamp0)
    else (($pct * $ctx / 100) | floor | clamp0) end) as $used
+| (if $tin > 0 then (if $ctx > 0 then (($tin * 100 / $ctx) | floor | clamp0) else 0 end) elif $ctx > 0 then (($used * 100 / $ctx) | floor | clamp0) else 0 end) as $full_pct
 | (($d.cost.total_cost_usd // 0) | num(0)) as $cost_raw
 | (if $cost_raw < 0 then 0 else $cost_raw end) as $cost
 | (($d.cost.total_duration_ms // 0) | num(0) | floor | clamp0) as $duration
@@ -453,7 +456,8 @@ def clamp0: if . < 0 then 0 else . end;
     $reset5,
     $reset7,
     $pr,
-    $worktree
+    $worktree,
+    $full_pct
   ]
 | map(tostring + "\u0000")
 | add
@@ -464,6 +468,7 @@ def clamp0: if . < 0 then 0 else . end;
 case "$pct" in ''|*[!0-9]*) pct=0 ;; esac
 case "$ctx" in ''|*[!0-9]*) ctx=200000 ;; esac
 case "$used" in ''|*[!0-9]*) used=0 ;; esac
+case "$full_pct" in ''|*[!0-9]*) full_pct=0 ;; esac
 case "$mins" in ''|*[!0-9]*) mins=0 ;; esac
 case "$secs" in ''|*[!0-9]*) secs=0 ;; esac
 if [ -z "$dir" ]; then
@@ -975,8 +980,8 @@ line2_build() {
   line2=""
   line2_plain=""
   if [ "$use_context" = "1" ]; then
-    line2="${ctx_prefix}${bar_color}${bar}${RESET} ${pct_fmt} ${used_label}/${ctx_label}"
-    line2_plain="${ctx_prefix_plain}${bar} ${pct_fmt} ${used_label}/${ctx_label}"
+    line2="${ctx_prefix}${bar_color}${bar}${RESET} ${pct_fmt} ac | ${used_label}/${ctx_label} ${full_pct}% full"
+    line2_plain="${ctx_prefix_plain}${bar} ${pct_fmt} ac | ${used_label}/${ctx_label} ${full_pct}% full"
   fi
   if [ "$use_cost" = "1" ]; then
     if [ -n "$line2_plain" ]; then
