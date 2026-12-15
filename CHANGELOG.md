@@ -4,6 +4,16 @@ All notable changes to Toolbelt are documented here.
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-15
+
+### Fixed
+
+- `doctor.sh` and `uninstall.sh` now normalize `CLAUDE_CONFIG_DIR` the same way the installer does (`cd && pwd` when the directory exists), so a trailing slash or doubled separators in the config path no longer cause false doctor failures or uninstall refusals from `//` path comparisons.
+
+### Tests
+
+- Doctor suite now finds its scripts relative to the test directory (runnable from a plugin-cache layout, like the other suites), normalizes its temp base for trailing-slash `TMPDIR` values, and covers trailing-slash config dirs; the uninstaller suite now drives its custom-config case with a trailing-slash `CLAUDE_CONFIG_DIR`.
+
 ## [0.9.3] - 2026-12-15
 
 ### Added
