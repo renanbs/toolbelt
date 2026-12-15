@@ -383,6 +383,9 @@ def main():
     shot(card(normal, LIGHT, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-light.png", 260)
     shot(card(narrow, DARK, "Toolbelt statusline - narrow", 260, 640, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 260, 680)
     shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 260, 640, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 260, 680)
+    narrow30 = run(divergence_payload, 30)
+    shot(card(narrow30, DARK, "Toolbelt statusline - narrow 30", 260, 560, 20, "COLUMNS=30"), ASSETS / "statusline-narrow30-dark.png", 260, 600)
+    shot(card(narrow30, LIGHT, "Toolbelt statusline - narrow 30", 260, 560, 20, "COLUMNS=30"), ASSETS / "statusline-narrow30-light.png", 260, 600)
     saved_warn = os.environ.get("TOOLBELT_WARN_1M")
     saved_usage = os.environ.get("TOOLBELT_USAGE_API")
     os.environ["TOOLBELT_WARN_1M"] = "1"

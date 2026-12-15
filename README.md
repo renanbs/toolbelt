@@ -16,6 +16,10 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 
 ## Status line
 
+The annotated preview above is the standard scenario: the payload exposes `rate_limits` (`five_hour`/`seven_day`), so both render as mini-bars with reset countdowns, and the session has sub-agent transcripts, so the dim sub-agent summary appears. Its legend names each segment.
+
+#### 1M context, no rate line
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-1m-dark.png">
@@ -24,6 +28,10 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   </picture>
 </p>
 <p align="center"><sub>1M context · warning silent by default</sub></p>
+
+Payload: a 1M `context_window_size` with no `rate_limits` and no cached usage windows at capture time, so no rate line is drawn. Expect the same shape without a subscription — API-key/Bedrock/Vertex setups never fetch usage data, and `usage_api=0` disables the fallback everywhere. The 1M warning is silent by default.
+
+#### Auto-compact divergence
 
 <p align="center">
   <picture>
@@ -34,6 +42,10 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 </p>
 <p align="center"><sub>Auto-compact on · <code>ac</code> ≠ <code>full</code> (Claude Code ≥2.1.336)</sub></p>
 
+Payload: `used_percentage=90` against the auto-compact window, but only 358.3K tokens against the 1M full window. The red `ac` bar warns that compaction is near; `35% full` is the share of the whole model window. Denominators by Claude version and auto-compact setting are tabled under Context percentages below.
+
+#### 1M warning (opt-in)
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-warn1m-dark.png">
@@ -42,6 +54,10 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   </picture>
 </p>
 <p align="center"><sub>1M warning · <code>TOOLBELT_WARN_1M=1</code> (opt-in)</sub></p>
+
+Same 1M payload as the no-rate-line preview, with `TOOLBELT_WARN_1M=1`: the warning segment appears after duration (only when the context window is exactly 1M tokens). Default (`warn_1m=0`) is silent.
+
+#### Narrow terminal
 
 <p align="center">
   <picture>
@@ -52,6 +68,21 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 </p>
 <p align="center"><sub>Small terminal · COLUMNS=35</sub></p>
 
+Same hero payload at COLUMNS=35: line 1 drops branch/PR/worktree, line 2 drops duration/cost and then context detail (`95% 475K` — no `ac` label, denominator, or `full` suffix), and the rate line falls back to plain percentages.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-narrow30-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-narrow30-light.png">
+    <img src="assets/statusline-narrow30-light.png" alt="Long-token payload at COLUMNS=30: context segment reduced to bar and percentage only after dropping the full suffix, ac label, denominator, and tokens" width="60%">
+  </picture>
+</p>
+<p align="center"><sub>Small terminal · COLUMNS=30, long-token payload</sub></p>
+
+Long-token payload (`358.3K`) at COLUMNS=30: even with used tokens kept, the segment needs 27 of the 26 usable columns, so tokens drop too and only bar + `ac` percentage remain. Below about 29 columns the context segment is kept whole and the terminal truncates it.
+
+#### Enterprise: no payload windows
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-enterprise-preview.png">
@@ -61,6 +92,10 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 </p>
 <p align="center"><sub>Enterprise · no payload windows, monthly <code>30d</code> fallback</sub></p>
 
+Payload: no `rate_limits` at all (Enterprise seats). The monthly `30d` mini-bar comes from the usage fallback cache — subscription OAuth token read locally, refreshed in the background every 300 seconds (see Requirements) — and adds spent/cap money (`$840/$2k`) at full width. It disappears with `usage_api=0`, on API-key/Bedrock/Vertex setups (no OAuth token to fetch with), and on the first render after the cache expires while the fetch runs. Because a cached monthly window counts as a rate window, the `ctx` bar aligns with the `30d` bar.
+
+#### ASCII icons
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-ascii-dark.png">
@@ -69,6 +104,8 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   </picture>
 </p>
 <p align="center"><sub>ASCII icons · <code>TOOLBELT_ICONS=ascii</code>, no Nerd Font needed</sub></p>
+
+Same hero payload with `TOOLBELT_ICONS=ascii`: text tags (`effort:`, `dir:`, `git:`, `t:`, `rl:`) replace Nerd Font glyphs, and the `ctx` prefix becomes padding + `ctx` so the bars still align. Use this when your terminal font has no Nerd Font.
 
 It shows:
 
