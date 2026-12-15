@@ -4,6 +4,12 @@ All notable changes to Toolbelt are documented here.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-15
+
+### Tests
+
+- Installer and uninstaller suites are now portable to macOS: the old-version marker is seeded with `sed -i.bak` (GNU and BSD sed), guarded so a sed failure fails the suite instead of masking the backup assertions, and the temp home is normalized with `cd && pwd` so a trailing-slash `TMPDIR` (the macOS default) no longer produces `//` in expected paths.
+
 ## [0.9.1] - 2026-12-15
 
 ### Fixed
