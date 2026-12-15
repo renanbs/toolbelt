@@ -23,6 +23,7 @@ assert_eq() {
 
 new_home() {
   NEW_HOME=$(mktemp -d "${TMPDIR:-/tmp}/toolbelt-install.XXXXXX")
+  NEW_HOME=$(cd "$NEW_HOME" && pwd)
   tmpdirs+=("$NEW_HOME")
   mkdir -p "$NEW_HOME/tmp"
 }
@@ -73,7 +74,7 @@ assert_eq "5" "$(jq -r '.statusLine.refreshInterval // empty' "$settings2")" "mi
 
 # 4. Re-run with the same target.
 before_backups=$(find "$config" -maxdepth 1 -name 'settings.json.bak-*' | wc -l | tr -d ' ')
-sed -i 's/TOOLBELT_SCRIPT_VERSION="[^"]*"/TOOLBELT_SCRIPT_VERSION="0.0.0-old"/' "$target"
+sed -i.bak 's/TOOLBELT_SCRIPT_VERSION="[^"]*"/TOOLBELT_SCRIPT_VERSION="0.0.0-old"/' "$target" && rm -f "$target.bak" || bad "seed old version marker"
 cp "$target" "$home/pre-reinstall.sh"
 pre_version=$(grep -m1 -o 'TOOLBELT_SCRIPT_VERSION="[^"]*"' "$target" | cut -d'"' -f2)
 if HOME="$home" TMPDIR="$home/tmp" STATUSLINE_INSTALL_YES=1 bash "$INSTALLER" >/dev/null; then

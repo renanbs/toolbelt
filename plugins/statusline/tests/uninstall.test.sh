@@ -24,6 +24,7 @@ assert_eq() {
 
 new_home() {
   NEW_HOME=$(mktemp -d "${TMPDIR:-/tmp}/toolbelt-uninstall.XXXXXX")
+  NEW_HOME=$(cd "$NEW_HOME" && pwd)
   tmpdirs+=("$NEW_HOME")
   mkdir -p "$NEW_HOME/tmp"
 }
