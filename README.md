@@ -27,6 +27,24 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-autocompact-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-autocompact-light.png">
+    <img src="assets/statusline-autocompact-light.png" alt="Toolbelt status line with auto-compact on (Claude Code 2.1.336 or later): context bar at 90% ac of the auto-compact window while using 358.3K of the 1M full window (35% full)" width="100%">
+  </picture>
+</p>
+<p align="center"><sub>Auto-compact on · <code>ac</code> ≠ <code>full</code> (Claude Code ≥2.1.336)</sub></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-warn1m-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-warn1m-light.png">
+    <img src="assets/statusline-warn1m-light.png" alt="Toolbelt status line on a 1M context window with the opt-in warning enabled (TOOLBELT_WARN_1M=1): warning segment after the duration" width="100%">
+  </picture>
+</p>
+<p align="center"><sub>1M warning · <code>TOOLBELT_WARN_1M=1</code> (opt-in)</sub></p>
+
+<p align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-narrow-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-narrow-light.png">
     <img src="assets/statusline-narrow-light.png" alt="Small terminal status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, rate mini-bars, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="60%">
@@ -71,6 +89,20 @@ branch, then effort; line 2 drops duration, cost, the full-window suffix, then c
 cascades as width shrinks: mini-bars + reset countdowns (plus spent/cap money
 on the monthly window) → mini-bars only → plain percentages with countdowns →
 plain percentages → hidden. The sub-agent line is hidden if it still does not fit.
+
+### Context percentages: `ac` vs `full`
+
+Since Claude Code v2.1.336, `context_window.used_percentage` is measured against the **auto-compact window** in local sessions with auto-compact on — the point where Claude Code compacts automatically — instead of the model's full context window. On current 1M models that window defaults to about 400K tokens (customizable with `/autocompact`), so the two percentages diverge: `90% ac | 358.3K/1M 35% full` means compaction is close even though only about a third of the 1M window is used.
+
+| Session | `ac` denominator | `full` denominator |
+|---|---|---|
+| Claude ≥2.1.336, auto-compact on | auto-compact window | `context_window_size` |
+| Claude ≥2.1.336, auto-compact off | `context_window_size` | `context_window_size` (`ac` == `full`) |
+| Claude <2.1.336 | `context_window_size` | `context_window_size` (`ac` == `full`) |
+
+`full` is always calculated as `floor(total_input_tokens × 100 / context_window_size)`; the bar and the `ac` percentage come from the payload's `used_percentage` (floored). When auto-compact is off or the Claude version predates the change, both percentages describe the same window and simply repeat the same value.
+
+As width shrinks, line 2 sheds context detail in stages — full format `90% ac | 358.3K/1M 35% full`, then without the `full` suffix, then `90% 358.3K` (no `ac` label or denominator), then bar + percentage only — so narrow terminals lose the *explanation* before they ever truncate the bar. See the narrow preview above.
 
 The default icons use a Nerd Font (JetBrainsMono NF works well). Set
 `TOOLBELT_ICONS=ascii` for text labels if you do not have one.

@@ -82,6 +82,23 @@ normal_payload = {
     "effort": {"level": "xhigh"},
 }
 
+divergence_payload = {
+    "model": {"display_name": "Opus"},
+    "workspace": {"current_dir": str(NORMAL_REPO / "plugins")},
+    "context_window": {
+        "used_percentage": 90,
+        "context_window_size": 1000000,
+        "total_input_tokens": 358300,
+        "total_output_tokens": 0,
+    },
+    "cost": {"total_cost_usd": 28.90, "total_duration_ms": (11 * 60 + 41) * 60000},
+    "effort": {"level": "medium"},
+    "rate_limits": {
+        "five_hour": {"used_percentage": 33, "resets_at": int(time.time()) + 3 * 3600 + 18 * 60},
+        "seven_day": {"used_percentage": 12, "resets_at": int(time.time()) + 4 * 86400 + 18 * 3600},
+    },
+}
+
 
 def run(payload, columns=120):
     env = os.environ.copy()
@@ -366,6 +383,21 @@ def main():
     shot(card(normal, LIGHT, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-light.png", 260)
     shot(card(narrow, DARK, "Toolbelt statusline - narrow", 260, 640, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 260, 680)
     shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 260, 640, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 260, 680)
+    saved_warn = os.environ.get("TOOLBELT_WARN_1M")
+    saved_usage = os.environ.get("TOOLBELT_USAGE_API")
+    os.environ["TOOLBELT_WARN_1M"] = "1"
+    os.environ["TOOLBELT_USAGE_API"] = "0"
+    warn = run(normal_payload)
+    if saved_warn is None:
+        os.environ.pop("TOOLBELT_WARN_1M", None)
+    else:
+        os.environ["TOOLBELT_WARN_1M"] = saved_warn
+    if saved_usage is None:
+        os.environ.pop("TOOLBELT_USAGE_API", None)
+    else:
+        os.environ["TOOLBELT_USAGE_API"] = saved_usage
+    shot(card(warn, DARK, "Toolbelt statusline - 1M warning", 260), ASSETS / "statusline-warn1m-dark.png", 260)
+    shot(card(warn, LIGHT, "Toolbelt statusline - 1M warning", 260), ASSETS / "statusline-warn1m-light.png", 260)
     usage_cache = TMP / f"claude-statusline-{os.getuid()}" / "claude-usage.json"
     usage_cache.parent.mkdir(parents=True, exist_ok=True)
     usage_cache.write_text(json.dumps({"monthly": {"usedPercent": 42}, "extraUsage": {"spent": 840, "spendLimit": 2000, "currency": "USD"}}), encoding="utf-8")
@@ -383,6 +415,11 @@ def main():
         os.environ["TOOLBELT_ICONS"] = saved_icons
     shot(card(ascii_hero, DARK, "Toolbelt statusline - ascii icons", 260), ASSETS / "statusline-ascii-dark.png", 260)
     shot(card(ascii_hero, LIGHT, "Toolbelt statusline - ascii icons", 260), ASSETS / "statusline-ascii-light.png", 260)
+    divergence = run(divergence_payload)
+    print("divergence:")
+    print(divergence)
+    shot(card(divergence, DARK, "Toolbelt statusline - auto-compact", 260), ASSETS / "statusline-autocompact-dark.png", 260)
+    shot(card(divergence, LIGHT, "Toolbelt statusline - auto-compact", 260), ASSETS / "statusline-autocompact-light.png", 260)
 
 
 try:
