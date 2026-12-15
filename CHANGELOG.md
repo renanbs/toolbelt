@@ -4,6 +4,17 @@ All notable changes to Toolbelt are documented here.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-15
+
+### Added
+
+- Narrow-width cascade for the context segment: line 2 now sheds the full-window suffix, then the `ac` label and token denominator, then the tokens (then the warning), mirroring the rate-line richness cascade. The context segment fits terminals down to about 29 columns instead of truncating mid-segment.
+
+### Documentation
+
+- README previews are now organized by scenario, each with its payload context: standard annotated, 1M without a rate line, auto-compact divergence (`90% ac` vs `35% full`), opt-in 1M warning, narrow at COLUMNS=35 and COLUMNS=30, Enterprise monthly `30d` fallback, and ASCII icons (dark/light pairs for all).
+- New `Context percentages: ac vs full` section documenting both denominators by Claude Code version and auto-compact state.
+
 ## [0.9.2] - 2026-12-15
 
 ### Tests
