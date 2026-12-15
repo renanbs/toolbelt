@@ -67,7 +67,7 @@ It shows:
 
 The status line prints up to four lines. It measures each line against `COLUMNS`
 and drops lower-priority segments until it fits. Line 1 drops worktree, PR,
-branch, then effort; line 2 drops duration, cost, then warning. The rate line
+branch, then effort; line 2 drops duration, cost, the full-window suffix, then context detail (the `ac` label and token denominator, then the tokens), then warning. The rate line
 cascades as width shrinks: mini-bars + reset countdowns (plus spent/cap money
 on the monthly window) → mini-bars only → plain percentages with countdowns →
 plain percentages → hidden. The sub-agent line is hidden if it still does not fit.
