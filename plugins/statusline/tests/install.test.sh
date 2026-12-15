@@ -73,6 +73,9 @@ assert_eq "5" "$(jq -r '.statusLine.refreshInterval // empty' "$settings2")" "mi
 
 # 4. Re-run with the same target.
 before_backups=$(find "$config" -maxdepth 1 -name 'settings.json.bak-*' | wc -l | tr -d ' ')
+sed -i 's/TOOLBELT_SCRIPT_VERSION="[^"]*"/TOOLBELT_SCRIPT_VERSION="0.0.0-old"/' "$target"
+cp "$target" "$home/pre-reinstall.sh"
+pre_version=$(grep -m1 -o 'TOOLBELT_SCRIPT_VERSION="[^"]*"' "$target" | cut -d'"' -f2)
 if HOME="$home" TMPDIR="$home/tmp" STATUSLINE_INSTALL_YES=1 bash "$INSTALLER" >/dev/null; then
   ok "reinstall succeeds"
 else
@@ -80,7 +83,8 @@ else
 fi
 after_backups=$(find "$config" -maxdepth 1 -name 'settings.json.bak-*' | wc -l | tr -d ' ')
 if [ "$after_backups" -gt "$before_backups" ]; then ok "reinstall creates a new backup"; else bad "reinstall creates a new backup"; fi
-if find "$config" -maxdepth 1 -name 'statusline-toolbelt.sh.bak-*' | grep -q .; then ok "reinstall backs up the script"; else bad "reinstall backs up the script"; fi
+if [ -f "$target.bak-$pre_version" ]; then ok "reinstall backup named by old version"; else bad "reinstall backup named by old version"; fi
+if cmp -s "$home/pre-reinstall.sh" "$target.bak-$pre_version"; then ok "reinstall backup content is previous script"; else bad "reinstall backup content is previous script"; fi
 assert_eq "$target" "$(jq -r '.statusLine.command // empty' "$settings")" "reinstall keeps target"
 
 # 5. CLAUDE_CONFIG_DIR.

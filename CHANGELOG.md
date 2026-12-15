@@ -4,6 +4,17 @@ All notable changes to Toolbelt are documented here.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-15
+
+### Fixed
+
+- Installer script backups are now named by the version of the script being replaced (read from its `TOOLBELT_SCRIPT_VERSION` marker, `unknown` when absent) instead of the incoming version, so e.g. `.bak-0.9.0` actually contains 0.9.0.
+- Context icon no longer renders as a literal `\uEB7F` under `LC_ALL=C`/POSIX locales: it is encoded as UTF-8 bytes, and the ctx alignment pad is derived from the icon mode instead of locale-dependent string lengths.
+
+### Tests
+
+- Statusline suite: `LC_ALL=C` regression case for the ctx glyph. Installer suite: reinstall now asserts the backup suffix and content against the previous script.
+
 ## [0.9.0] - 2026-12-15
 
 ### Changed

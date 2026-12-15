@@ -55,10 +55,9 @@ if [ -f "$SETTINGS" ]; then
   say "Backup: $backup"
 fi
 
-VERSION=$(jq -r '.version // "unknown"' "$PLUGIN_ROOT/.claude-plugin/plugin.json" 2>/dev/null || true)
-[ -n "$VERSION" ] || VERSION=unknown
 if [ -f "$TARGET" ]; then
-  script_backup="$TARGET.bak-$VERSION"
+  old_version=$(grep -m1 -o 'TOOLBELT_SCRIPT_VERSION="[^"]*"' "$TARGET" 2>/dev/null | cut -d'"' -f2)
+  script_backup="$TARGET.bak-${old_version:-unknown}"
   [ ! -e "$script_backup" ] || script_backup="$script_backup-$timestamp"
   cp -p "$TARGET" "$script_backup" || die "cannot back up $TARGET"
   say "Script backup: $script_backup"
