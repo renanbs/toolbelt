@@ -9,7 +9,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-light.png">
-    <img src="assets/statusline-light.png" alt="Annotated Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, sub-agents Haiku and Opus, rate limits 5h 42% and 7d 18% with reset countdowns, plus a legend explaining each part" width="100%">
+    <img src="assets/statusline-light.png" alt="Annotated Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, sub-agents Haiku and Opus, rate-limit mini-bars 5h 42% and 7d 18% with reset countdowns, plus a legend explaining each part" width="100%">
   </picture>
 </p>
 <p align="center"><sub>Full-width preview · annotated legend</sub></p>
@@ -29,10 +29,15 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-narrow-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-narrow-light.png">
-    <img src="assets/statusline-narrow-light.png" alt="Small terminal status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="60%">
+    <img src="assets/statusline-narrow-light.png" alt="Small terminal status line at COLUMNS=35: branch, PR, worktree, cost, duration, sub-agents, rate mini-bars, and reset countdowns hidden; model, effort, folder, context, and rate percentages remain" width="60%">
   </picture>
 </p>
 <p align="center"><sub>Small terminal · COLUMNS=35</sub></p>
+
+<p align="center">
+  <img src="assets/statusline-enterprise-preview.png" alt="Enterprise status line in a macOS window: payload exposes no rate-limit windows, so the fallback shows a monthly 30d mini-bar at 42% with $840/$2k of the spend cap" width="100%">
+</p>
+<p align="center"><sub>Enterprise · no payload windows, monthly <code>30d</code> fallback</sub></p>
 
 It shows:
 
@@ -49,9 +54,10 @@ It shows:
 
 The status line prints up to four lines. It measures each line against `COLUMNS`
 and drops lower-priority segments until it fits. Line 1 drops worktree, PR,
-branch, then effort; line 2 drops duration, cost, then warning. Rate-limit
-resets are dropped before the whole rate line; the sub-agent line is hidden if
-it still does not fit.
+branch, then effort; line 2 drops duration, cost, then warning. The rate line
+cascades as width shrinks: mini-bars + reset countdowns (plus spent/cap money
+on the monthly window) → mini-bars only → plain percentages with countdowns →
+plain percentages → hidden. The sub-agent line is hidden if it still does not fit.
 
 The default icons use a Nerd Font (JetBrainsMono NF works well). Set
 `TOOLBELT_ICONS=ascii` for text labels if you do not have one.
@@ -95,10 +101,12 @@ The script runs locally. It reads the status-line JSON from stdin and, for the
 sub-agent line, the session's local sub-agent transcripts. The render path
 makes no network requests. One exception: when the payload exposes no
 rate-limit windows and `usage_api` is enabled (the default), a detached
-background fetch reads the Claude subscription OAuth token (macOS Keychain,
-or `.credentials.json` under `${CLAUDE_CONFIG_DIR:-~/.claude}`), queries the
-OAuth usage endpoint, and caches the normalized windows for 300 seconds; the
-monthly spend cap then renders as a `30d` mini-bar with spent/cap money
+background fetch reads the Claude subscription OAuth token (the macOS Keychain
+`Claude Code-credentials` item for the config dir, or `.credentials.json` under
+`${CLAUDE_CONFIG_DIR:-~/.claude}`), queries the OAuth usage endpoint, and caches
+the normalized windows for 300 seconds. The token itself is never stored — the
+cache holds only percentages and spent/limit amounts. The monthly spend cap
+then renders as a `30d` mini-bar with spent/cap money
 (e.g. `30d ████░░░░░░ 42% · $840/$2k`). API-key/Bedrock/Vertex setups
 have no OAuth token and never fetch. Set `usage_api=0` to disable this
 entirely. It keeps a 5-second cache (300 seconds for the usage cache) and
@@ -138,8 +146,9 @@ Environment overrides:
 - `TOOLBELT_USAGE_API=0` — disable the fallback usage fetch.
 - `COLUMNS` — each line is fitted dynamically; lower-priority segments drop until it fits.
 
-The rate-limit line only appears when the payload includes `.rate_limits` and the
-`rate_limits` segment is enabled.
+The rate-limit line appears when the payload includes `.rate_limits`, or — for
+payloads without windows — when the usage fallback has a cached monthly (or
+window) value and the `rate_limits` segment is enabled.
 
 ## Doctor
 
@@ -202,7 +211,7 @@ Run the manual test suites:
 make test
 ```
 
-This runs the status-line, installer, uninstaller, and doctor tests.
+This runs the status-line, usage-api, installer, uninstaller, and doctor tests.
 
 Validate manifests, shell syntax, and version agreement:
 
