@@ -63,6 +63,7 @@ else
   mv "$tmp_m" "$marketplace" || die "cannot write $marketplace"
   mv "$tmp_p" "$plugin" || die "cannot write $plugin"
   mv "$tmp_s" "$script" || die "cannot write $script"
+  chmod 755 "$script" || die "cannot chmod $script"
   say "Bumped versions to $version"
 fi
 
