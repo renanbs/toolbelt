@@ -976,12 +976,20 @@ done
 printf '%s\n' "$line1"
 
 line2_build() {
-  local use_context=$1 use_cost=$2 use_duration=$3 use_warning=$4
+  local use_context=$1 use_cost=$2 use_duration=$3 use_warning=$4 use_full=$5 use_ctx_detail=$6 use_tokens=$7
   line2=""
   line2_plain=""
   if [ "$use_context" = "1" ]; then
-    line2="${ctx_prefix}${bar_color}${bar}${RESET} ${pct_fmt} ac | ${used_label}/${ctx_label} ${full_pct}% full"
-    line2_plain="${ctx_prefix_plain}${bar} ${pct_fmt} ac | ${used_label}/${ctx_label} ${full_pct}% full"
+    if [ "$use_ctx_detail" = "1" ]; then
+      ctx_detail=" ac | ${used_label}/${ctx_label}"
+      [ "$use_full" = "1" ] && ctx_detail="${ctx_detail} ${full_pct}% full"
+    elif [ "$use_tokens" = "1" ]; then
+      ctx_detail=" ${used_label}"
+    else
+      ctx_detail=""
+    fi
+    line2="${ctx_prefix}${bar_color}${bar}${RESET} ${pct_fmt}${ctx_detail}"
+    line2_plain="${ctx_prefix_plain}${bar} ${pct_fmt}${ctx_detail}"
   fi
   if [ "$use_cost" = "1" ]; then
     if [ -n "$line2_plain" ]; then
@@ -1017,18 +1025,28 @@ use_duration=0
 has_segment duration && use_duration=1
 use_warning=0
 has_segment warning && [ -n "$warn" ] && use_warning=1
-line2_build "$use_context" "$use_cost" "$use_duration" "$use_warning"
+# Context detail cascades like the rate line: full suffix, then ac/denominator, then tokens.
+use_full=1
+use_ctx_detail=1
+use_tokens=1
+line2_build "$use_context" "$use_cost" "$use_duration" "$use_warning" "$use_full" "$use_ctx_detail" "$use_tokens"
 while [ "${#line2_plain}" -gt "$width_limit" ]; do
   if [ "$use_duration" = "1" ]; then
     use_duration=0
   elif [ "$use_cost" = "1" ]; then
     use_cost=0
+  elif [ "$use_full" = "1" ]; then
+    use_full=0
+  elif [ "$use_ctx_detail" = "1" ]; then
+    use_ctx_detail=0
+  elif [ "$use_tokens" = "1" ]; then
+    use_tokens=0
   elif [ "$use_warning" = "1" ]; then
     use_warning=0
   else
     break
   fi
-  line2_build "$use_context" "$use_cost" "$use_duration" "$use_warning"
+  line2_build "$use_context" "$use_cost" "$use_duration" "$use_warning" "$use_full" "$use_ctx_detail" "$use_tokens"
 done
 printf '%s\n' "$line2"
 

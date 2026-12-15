@@ -356,7 +356,7 @@ ${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 2
 check "22. COLUMNS drops duration" "$p1" "$exp_narrow" "$WORK/repo/sub"
 export COLUMNS=30
 exp_very_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub
-${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% ac | 40K/200K 20% full"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K"
 check "23. COLUMNS drops branch and cost" "$p1" "$exp_very_narrow" "$WORK/repo/sub"
 export COLUMNS=120
 
@@ -377,11 +377,11 @@ check "25. used tokens estimated from percentage" "$p15" "$exp_p15" "$WORK"
 
 export COLUMNS=30
 exp_p12_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% ac | 40K/200K 20% full
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K
 ${DIM}󰔟${RESET} ${GREEN} 5h 42%${RESET} · ${GREEN} 7d 18%${RESET}"
 check "26. narrow rate drops resets" "$p12" "$exp_p12_narrow" "$WORK"
 exp_p4_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  sub
-${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% ac | 40K/200K 20% full"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K"
 check "27. narrow hides sub-agents" "$p4" "$exp_p4_narrow" "$WORK/repo/sub"
 export COLUMNS=120
 
@@ -420,6 +420,13 @@ else
   printf -- '--- actual ---\n'; render "$actual_c"
   fail=$((fail + 1))
 fi
+
+export COLUMNS=35
+exp_p16_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 201.1K
+${DIM}󰔟${RESET} ${GREEN} 5h  8%${RESET} · ${GREEN} 7d  9%${RESET}"
+check "32. COLUMNS=35 drops ctx detail before truncating" "$p16" "$exp_p16_narrow" "$WORK"
+export COLUMNS=120
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
