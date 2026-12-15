@@ -4,6 +4,18 @@ All notable changes to Toolbelt are documented here.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
+### Changed
+
+- Aligned the status-line bars into one column: the context bar now carries a `ctx` label preceded by a window icon (`cod-window`, U+EB7F in Nerd Font mode; in ASCII mode a dynamic pad substitutes the icon), and rate windows render 3-character right-aligned labels (` 5h`, ` 7d`, `30d`). Context, 5h/7d and monthly 30d bars now start at the same column in both icon modes, including the Enterprise monthly fallback.
+- Fixed-width numbers prevent column jitter as values grow: context and rate percentages are space-padded to two digits (` 8%`), session cost is padded to 6 characters (` $0.50`), and duration seconds are zero-padded (`1m01s`).
+- Session duration uses compact `XhYYm` past one hour (`10h14m`, seconds dropped), matching the rate reset countdowns, instead of unbounded minutes (`614m 53s`); the timer icon is followed by a single space.
+
+### Documentation
+
+- Regenerated the README preview images for the new layout. `scripts/render-preview.py` now also regenerates the Enterprise preview (monthly `30d` fallback with spent/cap) and includes the installed JetBrains Mono NL Nerd Font families in its font stack.
+
 ## [0.8.0] - 2026-12-14
 
 ### Added

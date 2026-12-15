@@ -89,6 +89,7 @@ def run(payload, columns=120):
     env["COLUMNS"] = str(columns)
     env["TOOLBELT_CONFIG"] = str(WORK / "no-config")
     env.pop("NO_COLOR", None)
+    env.pop("TOOLBELT_USAGE_API", None)
     result = subprocess.run(
         [str(SCRIPT)],
         input=json.dumps(payload).encode(),
@@ -190,7 +191,7 @@ def card(text, palette, title, height, width=1160, font_size=24, label="toolbelt
     border: 1px solid {palette["border"]};
     border-radius: 16px;
     box-shadow: {palette["shadow"]};
-    font-family: "JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace;
+    font-family: "JetBrainsMono Nerd Font", "JetBrainsMono NF", "JetBrainsMonoNL Nerd Font", "JetBrainsMonoNL NF", "JetBrainsMono Nerd Font Mono", monospace;
   }}
   .titlebar {{
     height: 44px; box-sizing: border-box;
@@ -260,11 +261,11 @@ def annotated_page(text, palette, title):
         (tok(" main*2"), "git branch; *2 = 2 changed files"),
         (tok(" #123"), "pull request"),
         (tok(" feature-x"), "git worktree"),
-        (tok("█████████░ 95% 475K/500K", "red"), "context bar; used % and used/window tokens"),
+        (tok("\ueb7f ctx █████████░ 95% 475K/500K", "red"), "context bar; used % and used/window tokens"),
         (tok("$0.50", "yellow"), "session cost"),
-        (tok(" 1m 1s"), "session duration"),
+        (tok(" 1m01s"), "session duration"),
         (tok("↳ sub-agents: …", "muted", True), "tokens by model family"),
-        (tok("󰔟 ") + tok("5h ", "green") + tok("████", "green") + tok("░░░░░░", "text", True) + tok(" 42% ", "green") + tok("↻ 1h12m", "text", True), "5h/7d rate limits; ↻ reset countdown"),
+        (tok("󰔟 ") + tok(" 5h ", "green") + tok("████", "green") + tok("░░░░░░", "text", True) + tok(" 42% ", "green") + tok("↻ 1h12m", "text", True), "5h/7d rate limits; ↻ reset countdown"),
     ]
     cells = "\n".join(
         f'<div class="item"><span>{token}</span><span class="desc">{html.escape(desc)}</span></div>'
@@ -281,7 +282,7 @@ def annotated_page(text, palette, title):
     border: 1px solid {palette["border"]};
     border-radius: 16px;
     box-shadow: {palette["shadow"]};
-    font-family: "JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace;
+    font-family: "JetBrainsMono Nerd Font", "JetBrainsMono NF", "JetBrainsMonoNL Nerd Font", "JetBrainsMonoNL NF", "JetBrainsMono Nerd Font Mono", monospace;
   }}
   .titlebar {{
     height: 44px; box-sizing: border-box;
@@ -309,7 +310,7 @@ def annotated_page(text, palette, title):
     border: 1px solid {palette["border"]};
     border-radius: 16px;
     box-shadow: {palette["shadow"]};
-    font-family: "JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace;
+    font-family: "JetBrainsMono Nerd Font", "JetBrainsMono NF", "JetBrainsMonoNL Nerd Font", "JetBrainsMonoNL NF", "JetBrainsMono Nerd Font Mono", monospace;
   }}
   .legend h2 {{
     margin: 0; font-size: 18px; font-weight: 600; color: {palette["text"]};
@@ -319,7 +320,7 @@ def annotated_page(text, palette, title):
     gap: 8px 28px; margin-top: 14px;
   }}
   .item {{
-    display: grid; grid-template-columns: 230px 1fr;
+    display: grid;     grid-template-columns: 264px 1fr;
     align-items: baseline; gap: 10px;
     font-size: 14px; line-height: 1.45;
   }}
@@ -365,6 +366,13 @@ def main():
     shot(card(normal, LIGHT, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-light.png", 260)
     shot(card(narrow, DARK, "Toolbelt statusline - narrow", 260, 560, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 260, 600)
     shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 260, 560, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 260, 600)
+    usage_cache = TMP / f"claude-statusline-{os.getuid()}" / "claude-usage.json"
+    usage_cache.parent.mkdir(parents=True, exist_ok=True)
+    usage_cache.write_text(json.dumps({"monthly": {"usedPercent": 42}, "extraUsage": {"spent": 840, "spendLimit": 2000, "currency": "USD"}}), encoding="utf-8")
+    enterprise = run(normal_payload)
+    print("enterprise:")
+    print(enterprise)
+    shot(card(enterprise, DARK, "Toolbelt statusline - enterprise", 260), ASSETS / "statusline-enterprise-preview.png", 260)
 
 
 try:

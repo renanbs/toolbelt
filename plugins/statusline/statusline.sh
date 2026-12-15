@@ -499,6 +499,7 @@ if [ "${TOOLBELT_ICONS:-nerd}" = "ascii" ]; then
   ICON_RATE="rl:"
   ICON_PR="pr:"
   ICON_WORKTREE="wt:"
+  ICON_CTX=""
 else
   ICON_FOLDER=""
   ICON_BRANCH=""
@@ -509,6 +510,7 @@ else
   ICON_RATE="󰔟"
   ICON_PR=""
   ICON_WORKTREE=""
+  ICON_CTX=$'\ueb7f'
 fi
 
 has_segment() {
@@ -891,6 +893,27 @@ fi
 bar_color=$(color_for_pct "$pct")
 pct_bar_parts "$pct"
 bar="${bar_filled_str}${bar_empty_str}"
+pct_fmt=$(printf '%2s%%' "$pct")
+cost_disp=$(printf '%6s' "\$${cost_fmt}")
+if [ "$mins" -ge 60 ]; then
+  dur_fmt=$(printf '%dh%02dm' $((mins / 60)) $((mins % 60)))
+else
+  dur_fmt=$(printf '%dm%02ds' "$mins" "$secs")
+fi
+ctx_pad=""
+if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ] || [ -n "$rate30" ]; }; then
+  if [ -n "$ICON_CTX" ]; then
+    ctx_pad_n=$(( ${#ICON_RATE} - ${#ICON_CTX} ))
+  else
+    ctx_pad_n=$(( ${#ICON_RATE} + 1 ))
+  fi
+  [ "$ctx_pad_n" -lt 0 ] && ctx_pad_n=0
+  ctx_pad=$(printf '%*s' "$ctx_pad_n" '')
+fi
+ctx_icon_txt=""
+[ -n "$ICON_CTX" ] && ctx_icon_txt="${ICON_CTX} "
+ctx_prefix_plain="${ctx_pad}${ctx_icon_txt}ctx "
+ctx_prefix="${ctx_pad}${bar_color}${ctx_icon_txt}ctx${RESET} "
 
 line1_build() {
   local use_effort=$1 use_folder=$2 use_branch=$3 use_pr=$4 use_worktree=$5
@@ -951,24 +974,24 @@ line2_build() {
   line2=""
   line2_plain=""
   if [ "$use_context" = "1" ]; then
-    line2="${bar_color}${bar}${RESET} ${pct}% ${used_label}/${ctx_label}"
-    line2_plain="${bar} ${pct}% ${used_label}/${ctx_label}"
+    line2="${ctx_prefix}${bar_color}${bar}${RESET} ${pct_fmt} ${used_label}/${ctx_label}"
+    line2_plain="${ctx_prefix_plain}${bar} ${pct_fmt} ${used_label}/${ctx_label}"
   fi
   if [ "$use_cost" = "1" ]; then
     if [ -n "$line2_plain" ]; then
       line2="${line2} | "
       line2_plain="${line2_plain} | "
     fi
-    line2="${line2}${YELLOW}\$${cost_fmt}${RESET}"
-    line2_plain="${line2_plain}\$${cost_fmt}"
+    line2="${line2}${YELLOW}${cost_disp}${RESET}"
+    line2_plain="${line2_plain}${cost_disp}"
   fi
   if [ "$use_duration" = "1" ]; then
     if [ -n "$line2_plain" ]; then
       line2="${line2} | "
       line2_plain="${line2_plain} | "
     fi
-    line2="${line2}${ICON_TIMER}  ${mins}m ${secs}s"
-    line2_plain="${line2_plain}${ICON_TIMER}  ${mins}m ${secs}s"
+    line2="${line2}${ICON_TIMER} ${dur_fmt}"
+    line2_plain="${line2_plain}${ICON_TIMER} ${dur_fmt}"
   fi
   if [ "$use_warning" = "1" ]; then
     if [ -n "$line2_plain" ]; then
@@ -1013,19 +1036,21 @@ fi
 #   1 = text + reset countdown
 #   0 = text only
 rate_append() {
-  local level=$1 label=$2 p=$3 resets_in=$4 color reset_txt money_spent money_limit
+  local level=$1 label=$2 p=$3 resets_in=$4 color reset_txt money_spent money_limit pct_txt
   color=$(color_for_pct "$p")
+  label=$(printf '%3s' "$label")
+  pct_txt=$(printf '%2s%%' "$p")
   if [ -n "$rate_line" ]; then
     rate_line="${rate_line} · "
     rate_plain="${rate_plain} · "
   fi
   if [ "$level" -ge 2 ]; then
     pct_bar_parts "$p"
-    rate_line="${rate_line}${color}${label} ${RESET}${color}${bar_filled_str}${RESET}${DIM}${bar_empty_str}${RESET} ${color}${p}%${RESET}"
-    rate_plain="${rate_plain}${label} ${bar_filled_str}${bar_empty_str} ${p}%"
+    rate_line="${rate_line}${color}${label} ${RESET}${color}${bar_filled_str}${RESET}${DIM}${bar_empty_str}${RESET} ${color}${pct_txt}${RESET}"
+    rate_plain="${rate_plain}${label} ${bar_filled_str}${bar_empty_str} ${pct_txt}"
   else
-    rate_line="${rate_line}${color}${label} ${p}%${RESET}"
-    rate_plain="${rate_plain}${label} ${p}%"
+    rate_line="${rate_line}${color}${label} ${pct_txt}${RESET}"
+    rate_plain="${rate_plain}${label} ${pct_txt}"
   fi
   if [ "$level" = "3" ] || [ "$level" = "1" ]; then
     reset_txt=$(rate_reset "$resets_in")

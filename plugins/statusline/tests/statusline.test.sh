@@ -27,6 +27,7 @@ trap cleanup EXIT
 pass=0; fail=0
 ESC=$'\033'
 RESET="${ESC}[0m"; CYAN="${ESC}[36m"; GREEN="${ESC}[32m"; YELLOW="${ESC}[33m"; RED="${ESC}[31m"; MAGENTA="${ESC}[35m"; DIM="${ESC}[2m"
+CTX_ICON=$'\ueb7f'
 
 render() {
   local s=$1
@@ -97,17 +98,17 @@ touch "$WORK/projects/-test/s1.jsonl" "$WORK/projects/-test/s2.jsonl" "$WORK/pro
 p1="$WORK/p1.json"
 mk_payload "$p1" "Opus" "$WORK/repo/sub" 20.9 200000 40000 1.234 70000 "$WORK/projects/-test/s1.jsonl" "s1" "high"
 exp1="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  feature/test
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$1.23${RESET} |  1m10s"
 
 p2="$WORK/p2.json"
 mk_payload "$p2" "Sonnet" "$WORK/repo/sub" 75 1000000 750000 2.5 125000 "$WORK/projects/-test/s2.jsonl" "s2" "xhigh"
 exp2="${CYAN}[Sonnet]${RESET} ${MAGENTA}󰧑 xhigh${RESET}  sub |  feature/test
-${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${RESET} |   2m 5s"
+${YELLOW}${CTX_ICON} ctx${RESET} ${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW} \$2.50${RESET} |  2m05s"
 
 p3="$WORK/p3.json"
 mk_payload "$p3" "Opus" "$WORK/plain/dir3" 95 500000 475000 0.5 61000 "$WORK/projects/-test/s3.jsonl" "s3" "max"
 exp3="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
-${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
+${RED}${CTX_ICON} ctx${RESET} ${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW} \$0.50${RESET} |  1m01s"
 
 s4dir="$WORK/projects/-test/s4"
 mkdir -p "$s4dir/subagents"
@@ -124,12 +125,12 @@ EOF
 p4="$WORK/p4.json"
 mk_payload "$p4" "Opus" "$WORK/repo/sub" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s4.jsonl" "s4" "low"
 exp4="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  sub |  feature/test
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$0.01${RESET} |  0m05s
 ${DIM}↳ sub-agents: Haiku x1 (800 tok), Opus x1 (12.3K tok)${RESET}"
 
 printf '{}\n' > "$WORK/p5.json"
 exp5="${CYAN}[unknown]${RESET}  empty-dir
-${GREEN}░░░░░░░░░░${RESET} 0% 0/200K | ${YELLOW}\$0.00${RESET} |   0m 0s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}░░░░░░░░░░${RESET}  0% 0/200K | ${YELLOW} \$0.00${RESET} |  0m00s"
 
 p5b="$WORK/p5b.json"
 python3 - "$p5b" "$WORK/plain/dir3" <<'PY'
@@ -139,22 +140,22 @@ with open(out, "w", encoding="utf-8") as handle:
     json.dump({"cwd": directory, "model": {"display_name": "Haiku"}, "transcript_path": "", "session_id": "s5b", "effort": {"level": None}}, handle)
 PY
 exp5b="${CYAN}[Haiku]${RESET}  dir3
-${GREEN}░░░░░░░░░░${RESET} 0% 0/200K | ${YELLOW}\$0.00${RESET} |   0m 0s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}░░░░░░░░░░${RESET}  0% 0/200K | ${YELLOW} \$0.00${RESET} |  0m00s"
 
 p7="$WORK/p7.json"
 mk_payload "$p7" "Opus" "$WORK/plain/dir3" 50 128000 64000 0.1 10000 "$WORK/projects/-test/s7.jsonl" "s7" "medium"
 exp7="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 64K/128K | ${YELLOW}\$0.10${RESET} |   0m 10s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 64K/128K | ${YELLOW} \$0.10${RESET} |  0m10s"
 
 p8="$WORK/p8.json"
 mk_payload "$p8" "Opus" "$WORK/plain/dir3" 50 1500000 750000 0.1 10000 "$WORK/projects/-test/s8.jsonl" "s8" "medium"
 exp8="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 750K/1.5M | ${YELLOW}\$0.10${RESET} |   0m 10s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 750K/1.5M | ${YELLOW} \$0.10${RESET} |  0m10s"
 
 p9="$WORK/p9.json"
 mk_payload "$p9" "Opus" "$WORK/plain/dir3" 6.2 200000 12345 0.05 5000 "$WORK/projects/-test/s9.jsonl" "s9" "low"
 exp9="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}░░░░░░░░░░${RESET} 6% 12.3K/200K | ${YELLOW}\$0.05${RESET} |   0m 5s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}░░░░░░░░░░${RESET}  6% 12.3K/200K | ${YELLOW} \$0.05${RESET} |  0m05s"
 
 s10dir="$WORK/projects/-test/s10"
 mkdir -p "$s10dir/subagents"
@@ -176,16 +177,16 @@ EOF
 p10="$WORK/p10.json"
 mk_payload "$p10" "Opus" "$WORK/plain/dir3" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s10.jsonl" "s10" "low"
 exp_p10_800="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$0.01${RESET} |  0m05s
 ${DIM}↳ sub-agents: Haiku x1 (800 tok), Opus x1 (12.3K tok)${RESET}"
 exp_p10_900="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$0.01${RESET} |  0m05s
 ${DIM}↳ sub-agents: Haiku x1 (900.0K tok), Opus x1 (12.3K tok)${RESET}"
 
 p11="$WORK/p11.json"
 mk_payload "$p11" "Opus" "$WORK/plain/dir3" 20 200000 40000 0.01 5000 "$WORK/projects/-test/s11.jsonl" "s11" "low"
 exp_p11="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$0.01${RESET} |  0m05s
 ${DIM}↳ sub-agents: Sonnet x1 (2.0K tok)${RESET}"
 
 check "1. 20.9% / 40K / 200K / git" "$p1" "$exp1" "$WORK/repo/sub"
@@ -209,12 +210,12 @@ fi
 
 export TOOLBELT_ICONS=ascii
 exp_ascii3="${CYAN}[Opus]${RESET} ${MAGENTA}effort: max${RESET} dir: dir3
-${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW}\$0.50${RESET} | t:  1m 1s"
+${RED}ctx${RESET} ${RED}█████████░${RESET} 95% 475K/500K | ${YELLOW} \$0.50${RESET} | t: 1m01s"
 check "11. ascii icons" "$p3" "$exp_ascii3" "$WORK"
 
 export NO_COLOR=1
 exp_nocolor3="[Opus] effort: max dir: dir3
-█████████░ 95% 475K/500K | \$0.50 | t:  1m 1s"
+ctx █████████░ 95% 475K/500K |  \$0.50 | t: 1m01s"
 check "12. NO_COLOR" "$p3" "$exp_nocolor3" "$WORK"
 unset NO_COLOR
 unset TOOLBELT_ICONS
@@ -229,7 +230,7 @@ export TOOLBELT_CONFIG="$WORK/no-config"
 
 export TOOLBELT_WARN_1M=1
 exp_1m_warn="${CYAN}[Sonnet]${RESET} ${MAGENTA}󰧑 xhigh${RESET}  sub |  feature/test
-${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW}\$2.50${RESET} |   2m 5s | ${YELLOW} 1M context${RESET}"
+${YELLOW}${CTX_ICON} ctx${RESET} ${YELLOW}███████░░░${RESET} 75% 750K/1M | ${YELLOW} \$2.50${RESET} |  2m05s | ${YELLOW} 1M context${RESET}"
 check "13. 1M opt-in warning" "$p2" "$exp_1m_warn" "$WORK/repo/sub"
 unset TOOLBELT_WARN_1M
 
@@ -238,7 +239,7 @@ branch_key=$(printf '%s' "$WORK/repo/sub" | cksum | awk '{print $1}')
 branch_cache="$cache_dir/branch-$branch_key"
 
 exp1_dirty="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  feature/test*2
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$1.23${RESET} |  1m10s"
 check "14. branch clean" "$p1" "$exp1" "$WORK/repo/sub"
 touch "$WORK/repo/dirty.txt" "$WORK/repo/dirty2.txt"
 if old_touch "$branch_cache"; then
@@ -261,7 +262,7 @@ else
 fi
 
 exp1_cache="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$1.23${RESET} |  1m10s"
 check "15. branch cache warm" "$p1" "$exp1" "$WORK/repo/sub"
 git -C "$WORK/repo" checkout -q -b cache-branch
 check "15b. branch cache hit" "$p1" "$exp1" "$WORK/repo/sub"
@@ -321,7 +322,7 @@ PATH=$old_path
 
 export TOOLBELT_SEGMENTS=context,cost
 exp_segments="${CYAN}[Opus]${RESET}
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET}"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$1.23${RESET}"
 check "19. configurable segments" "$p1" "$exp_segments" "$WORK/repo/sub"
 unset TOOLBELT_SEGMENTS
 
@@ -335,27 +336,27 @@ jq --argjson f "$five_reset" --argjson s "$seven_reset" \
   "$p12" > "$p12.tmp"
 mv "$p12.tmp" "$p12"
 exp_p12="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$0.01${RESET} |   0m 5s
-${DIM}󰔟${RESET} ${GREEN}5h ${RESET}${GREEN}████${RESET}${DIM}░░░░░░${RESET} ${GREEN}42%${RESET} ${DIM}↻ 1h12m${RESET} · ${GREEN}7d ${RESET}${GREEN}█${RESET}${DIM}░░░░░░░░░${RESET} ${GREEN}18%${RESET} ${DIM}↻ 2d3h${RESET}"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$0.01${RESET} |  0m05s
+${DIM}󰔟${RESET} ${GREEN} 5h ${RESET}${GREEN}████${RESET}${DIM}░░░░░░${RESET} ${GREEN}42%${RESET} ${DIM}↻ 1h12m${RESET} · ${GREEN} 7d ${RESET}${GREEN}█${RESET}${DIM}░░░░░░░░░${RESET} ${GREEN}18%${RESET} ${DIM}↻ 2d3h${RESET}"
 check "20. rate limits" "$p12" "$exp_p12" "$WORK"
 
 p13="$WORK/p13.json"
 jq '.pr={number:123} | .workspace.git_worktree="feature-x"' "$p1" > "$p13"
 exp_p13="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch |  #123 |  feature-x
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET} |   1m 10s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$1.23${RESET} |  1m10s"
 if old_touch "$branch_cache"; then
   check "21. PR and worktree" "$p13" "$exp_p13" "$WORK/repo/sub"
 else
   bad "cannot age branch cache"
 fi
 
-export COLUMNS=40
+export COLUMNS=44
 exp_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub |  cache-branch
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW}\$1.23${RESET}"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K | ${YELLOW} \$1.23${RESET}"
 check "22. COLUMNS drops duration" "$p1" "$exp_narrow" "$WORK/repo/sub"
 export COLUMNS=30
 exp_very_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 high${RESET}  sub
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K"
 check "23. COLUMNS drops branch and cost" "$p1" "$exp_very_narrow" "$WORK/repo/sub"
 export COLUMNS=120
 
@@ -364,25 +365,52 @@ jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens)
     | .context_window.used_percentage=50
     | .context_window.current_usage={input_tokens:1000,output_tokens:2000,cache_creation_input_tokens:0,cache_read_input_tokens:0}' "$p3" > "$p14"
 exp_p14="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 3K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 3K/500K | ${YELLOW} \$0.50${RESET} |  1m01s"
 check "24. used tokens from current_usage" "$p14" "$exp_p14" "$WORK"
 
 p15="$WORK/p15.json"
 jq 'del(.context_window.total_input_tokens,.context_window.total_output_tokens,.context_window.current_usage)
     | .context_window.used_percentage=50' "$p3" > "$p15"
 exp_p15="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 max${RESET}  dir3
-${GREEN}█████░░░░░${RESET} 50% 250K/500K | ${YELLOW}\$0.50${RESET} |   1m 1s"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 250K/500K | ${YELLOW} \$0.50${RESET} |  1m01s"
 check "25. used tokens estimated from percentage" "$p15" "$exp_p15" "$WORK"
 
 export COLUMNS=30
 exp_p12_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  dir3
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K
-${DIM}󰔟${RESET} ${GREEN}5h 42%${RESET} · ${GREEN}7d 18%${RESET}"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K
+${DIM}󰔟${RESET} ${GREEN} 5h 42%${RESET} · ${GREEN} 7d 18%${RESET}"
 check "26. narrow rate drops resets" "$p12" "$exp_p12_narrow" "$WORK"
 exp_p4_narrow="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 low${RESET}  sub
-${GREEN}██░░░░░░░░${RESET} 20% 40K/200K"
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}██░░░░░░░░${RESET} 20% 40K/200K"
 check "27. narrow hides sub-agents" "$p4" "$exp_p4_narrow" "$WORK/repo/sub"
 export COLUMNS=120
+
+p16="$WORK/p16.json"
+mk_payload "$p16" "Opus" "$WORK/plain/dir3" 50 1000000 201100 11.57 36893000 "$WORK/projects/-test/s16.jsonl" "s16" "medium"
+jq '.rate_limits={five_hour:{used_percentage:8},seven_day:{used_percentage:9}}' "$p16" > "$p16.tmp"
+mv "$p16.tmp" "$p16"
+exp_p16="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 201.1K/1M | ${YELLOW}\$11.57${RESET} |  10h14m
+${DIM}󰔟${RESET} ${GREEN} 5h ${RESET}${GREEN}${RESET}${DIM}░░░░░░░░░░${RESET} ${GREEN} 8%${RESET} · ${GREEN} 7d ${RESET}${GREEN}${RESET}${DIM}░░░░░░░░░░${RESET} ${GREEN} 9%${RESET}"
+check "28. ctx icon aligns rate bars; pct/duration pads" "$p16" "$exp_p16" "$WORK"
+
+export TOOLBELT_ICONS=ascii
+exp_p16_ascii="${CYAN}[Opus]${RESET} ${MAGENTA}effort: medium${RESET} dir: dir3
+    ${GREEN}ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 201.1K/1M | ${YELLOW}\$11.57${RESET} | t: 10h14m
+${DIM}rl:${RESET} ${GREEN} 5h ${RESET}${GREEN}${RESET}${DIM}░░░░░░░░░░${RESET} ${GREEN} 8%${RESET} · ${GREEN} 7d ${RESET}${GREEN}${RESET}${DIM}░░░░░░░░░░${RESET} ${GREEN} 9%${RESET}"
+check "29. ascii ctx pad aligns rate bars" "$p16" "$exp_p16_ascii" "$WORK"
+unset TOOLBELT_ICONS
+
+p17="$WORK/p17.json"
+mk_payload "$p17" "Opus" "$WORK/plain/dir3" 50 1000000 201100 11.57 36893000 "$WORK/projects/-test/s17.jsonl" "s17" "medium"
+printf '%s' '{"monthly":{"usedPercent":42},"extraUsage":{"spent":840,"spendLimit":2000,"currency":"USD"}}' > "$cache_dir/claude-usage.json"
+export TOOLBELT_USAGE_API=1
+exp_p17="${CYAN}[Opus]${RESET} ${MAGENTA}󰧑 medium${RESET}  dir3
+${GREEN}${CTX_ICON} ctx${RESET} ${GREEN}█████░░░░░${RESET} 50% 201.1K/1M | ${YELLOW}\$11.57${RESET} |  10h14m
+${DIM}󰔟${RESET} ${GREEN}30d ${RESET}${GREEN}████${RESET}${DIM}░░░░░░${RESET} ${GREEN}42%${RESET} ${DIM}·${RESET} ${YELLOW}\$840/\$2k${RESET}"
+check "30. enterprise 30d aligns ctx bar" "$p17" "$exp_p17" "$WORK"
+export TOOLBELT_USAGE_API=0
+rm -f "$cache_dir/claude-usage.json"
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
