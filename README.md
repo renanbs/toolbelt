@@ -9,7 +9,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-light.png">
-    <img src="assets/statusline-light.png" alt="Annotated Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, 95% context 475K/500K, $0.50, 1m 1s, sub-agents Haiku and Opus, rate-limit mini-bars 5h 42% and 7d 18% with reset countdowns, plus a legend explaining each part" width="100%">
+    <img src="assets/statusline-light.png" alt="Annotated Toolbelt status line: Opus max, folder toolbelt, branch main with 2 dirty files, PR #123, worktree feature-x, context 95% ac, 475K/500K 95% full, $0.50, 1m01s, sub-agents Haiku and Opus, rate-limit mini-bars 5h 42% and 7d 18% with reset countdowns, plus a legend explaining each part" width="100%">
   </picture>
 </p>
 <p align="center"><sub>Full-width preview · annotated legend</sub></p>
@@ -20,7 +20,7 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-1m-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/statusline-1m-light.png">
-    <img src="assets/statusline-1m-light.png" alt="Toolbelt status line: Sonnet xhigh, folder plugins, branch main; 75% context 750K/1M, $2.50, 2m 5s, no warning" width="100%">
+    <img src="assets/statusline-1m-light.png" alt="Toolbelt status line: Sonnet xhigh, folder plugins, branch main; 75% ac, 750K/1M 75% full, $2.50, 2m05s, no warning" width="100%">
   </picture>
 </p>
 <p align="center"><sub>1M context · warning silent by default</sub></p>
@@ -35,14 +35,27 @@ A small personal Claude Code toolbox. The first plugin is **statusline**.
 <p align="center"><sub>Small terminal · COLUMNS=35</sub></p>
 
 <p align="center">
-  <img src="assets/statusline-enterprise-preview.png" alt="Enterprise status line in a macOS window: payload exposes no rate-limit windows, so the fallback shows a monthly 30d mini-bar at 42% with $840/$2k of the spend cap" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-enterprise-preview.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-enterprise-light.png">
+    <img src="assets/statusline-enterprise-light.png" alt="Enterprise status line: payload exposes no rate-limit windows, so the fallback shows a monthly 30d mini-bar at 42% with $840/$2k of the spend cap; the ctx bar aligns with the 30d bar" width="100%">
+  </picture>
 </p>
 <p align="center"><sub>Enterprise · no payload windows, monthly <code>30d</code> fallback</sub></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/statusline-ascii-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/statusline-ascii-light.png">
+    <img src="assets/statusline-ascii-light.png" alt="Toolbelt status line with ASCII icons (TOOLBELT_ICONS=ascii): text labels instead of Nerd Font glyphs, same aligned ctx and rate bars" width="100%">
+  </picture>
+</p>
+<p align="center"><sub>ASCII icons · <code>TOOLBELT_ICONS=ascii</code>, no Nerd Font needed</sub></p>
 
 It shows:
 
 - model, reasoning effort, current folder, git branch (with `*N` for N dirty files), PR number, and worktree;
-- context bar, used percentage, used tokens, and context window;
+- context bar with the auto-compact percentage (`ac`), used tokens over the full context window, and the full-window percentage (`full`);
 - session cost and duration;
 - an optional 1M context warning (`TOOLBELT_WARN_1M=1`; silent by default);
 - a dim sub-agent summary grouped by model family;

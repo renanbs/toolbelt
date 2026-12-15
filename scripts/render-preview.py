@@ -261,7 +261,7 @@ def annotated_page(text, palette, title):
         (tok(" main*2"), "git branch; *2 = 2 changed files"),
         (tok(" #123"), "pull request"),
         (tok(" feature-x"), "git worktree"),
-        (tok("\ueb7f ctx █████████░ 95% 475K/500K", "red"), "context bar; used % and used/window tokens"),
+        (tok("\ueb7f ctx █████████░ 95% ac …", "red"), "context bar: % of auto-compact window, then tokens and % of full window"),
         (tok("$0.50", "yellow"), "session cost"),
         (tok(" 1m01s"), "session duration"),
         (tok("↳ sub-agents: …", "muted", True), "tokens by model family"),
@@ -364,8 +364,8 @@ def main():
     shot(annotated_page(hero, LIGHT, "Toolbelt statusline anatomy"), ASSETS / "statusline-light.png", 680)
     shot(card(normal, DARK, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-dark.png", 260)
     shot(card(normal, LIGHT, "Toolbelt statusline - 1M", 260), ASSETS / "statusline-1m-light.png", 260)
-    shot(card(narrow, DARK, "Toolbelt statusline - narrow", 260, 560, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 260, 600)
-    shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 260, 560, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 260, 600)
+    shot(card(narrow, DARK, "Toolbelt statusline - narrow", 260, 640, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-dark.png", 260, 680)
+    shot(card(narrow, LIGHT, "Toolbelt statusline - narrow", 260, 640, 20, "COLUMNS=35"), ASSETS / "statusline-narrow-light.png", 260, 680)
     usage_cache = TMP / f"claude-statusline-{os.getuid()}" / "claude-usage.json"
     usage_cache.parent.mkdir(parents=True, exist_ok=True)
     usage_cache.write_text(json.dumps({"monthly": {"usedPercent": 42}, "extraUsage": {"spent": 840, "spendLimit": 2000, "currency": "USD"}}), encoding="utf-8")
@@ -373,6 +373,16 @@ def main():
     print("enterprise:")
     print(enterprise)
     shot(card(enterprise, DARK, "Toolbelt statusline - enterprise", 260), ASSETS / "statusline-enterprise-preview.png", 260)
+    shot(card(enterprise, LIGHT, "Toolbelt statusline - enterprise", 260), ASSETS / "statusline-enterprise-light.png", 260)
+    saved_icons = os.environ.get("TOOLBELT_ICONS")
+    os.environ["TOOLBELT_ICONS"] = "ascii"
+    ascii_hero = run(hero_payload)
+    if saved_icons is None:
+        os.environ.pop("TOOLBELT_ICONS", None)
+    else:
+        os.environ["TOOLBELT_ICONS"] = saved_icons
+    shot(card(ascii_hero, DARK, "Toolbelt statusline - ascii icons", 260), ASSETS / "statusline-ascii-dark.png", 260)
+    shot(card(ascii_hero, LIGHT, "Toolbelt statusline - ascii icons", 260), ASSETS / "statusline-ascii-light.png", 260)
 
 
 try:
