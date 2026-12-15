@@ -510,7 +510,8 @@ else
   ICON_RATE="󰔟"
   ICON_PR=""
   ICON_WORKTREE=""
-  ICON_CTX=$'\ueb7f'
+  # cod-window U+EB7F as UTF-8 bytes; locale-proof ($'\u...' stays literal under LC_ALL=C).
+  ICON_CTX=$(printf '\356\255\277')
 fi
 
 has_segment() {
@@ -900,14 +901,14 @@ if [ "$mins" -ge 60 ]; then
 else
   dur_fmt=$(printf '%dm%02ds' "$mins" "$secs")
 fi
+# Pad so the ctx bar shares the rate bar column (nerd prefix 6 cols, ascii 8).
 ctx_pad=""
 if has_segment rate_limits && { [ -n "$rate5" ] || [ -n "$rate7" ] || [ -n "$rate30" ]; }; then
   if [ -n "$ICON_CTX" ]; then
-    ctx_pad_n=$(( ${#ICON_RATE} - ${#ICON_CTX} ))
+    ctx_pad_n=0
   else
-    ctx_pad_n=$(( ${#ICON_RATE} + 1 ))
+    ctx_pad_n=4
   fi
-  [ "$ctx_pad_n" -lt 0 ] && ctx_pad_n=0
   ctx_pad=$(printf '%*s' "$ctx_pad_n" '')
 fi
 ctx_icon_txt=""

@@ -27,7 +27,7 @@ trap cleanup EXIT
 pass=0; fail=0
 ESC=$'\033'
 RESET="${ESC}[0m"; CYAN="${ESC}[36m"; GREEN="${ESC}[32m"; YELLOW="${ESC}[33m"; RED="${ESC}[31m"; MAGENTA="${ESC}[35m"; DIM="${ESC}[2m"
-CTX_ICON=$'\ueb7f'
+CTX_ICON=$(printf '\356\255\277')
 
 render() {
   local s=$1
@@ -411,6 +411,15 @@ ${DIM}󰔟${RESET} ${GREEN}30d ${RESET}${GREEN}████${RESET}${DIM}░░�
 check "30. enterprise 30d aligns ctx bar" "$p17" "$exp_p17" "$WORK"
 export TOOLBELT_USAGE_API=0
 rm -f "$cache_dir/claude-usage.json"
+actual_c=$(LC_ALL=C "$SCRIPT" < "$p16")
+if [ "$actual_c" = "$exp_p16" ]; then
+  printf 'PASS 31. LC_ALL=C ctx glyph literal\n'; pass=$((pass + 1))
+else
+  printf 'FAIL 31. LC_ALL=C ctx glyph literal\n'
+  printf -- '--- expected ---\n'; render "$exp_p16"
+  printf -- '--- actual ---\n'; render "$actual_c"
+  fail=$((fail + 1))
+fi
 
 if [ -n "$saved_icons" ]; then export TOOLBELT_ICONS="$saved_icons"; else unset TOOLBELT_ICONS; fi
 if [ -n "$saved_no_color" ]; then export NO_COLOR="$saved_no_color"; else unset NO_COLOR; fi
