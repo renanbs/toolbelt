@@ -4,6 +4,9 @@ set -u
 
 PLUGIN_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CONFIG_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+if [ -d "$CONFIG_DIR" ]; then
+  resolved_config_dir=$(cd "$CONFIG_DIR" && pwd) && CONFIG_DIR=$resolved_config_dir
+fi
 TARGET="$CONFIG_DIR/statusline-toolbelt.sh"
 SETTINGS="$CONFIG_DIR/settings.json"
 CONFIG_FILE=${TOOLBELT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/toolbelt/statusline.conf}

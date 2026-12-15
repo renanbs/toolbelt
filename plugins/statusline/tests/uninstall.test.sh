@@ -92,7 +92,7 @@ new_home
 home4=$NEW_HOME
 custom="$home4/custom-config"
 HOME="$home4" CLAUDE_CONFIG_DIR="$custom" TMPDIR="$home4/tmp" STATUSLINE_INSTALL_YES=1 bash "$INSTALLER" >/dev/null
-if HOME="$home4" CLAUDE_CONFIG_DIR="$custom" TMPDIR="$home4/tmp" STATUSLINE_UNINSTALL_YES=1 bash "$UNINSTALLER" >/dev/null; then
+if HOME="$home4" CLAUDE_CONFIG_DIR="$custom/" TMPDIR="$home4/tmp" STATUSLINE_UNINSTALL_YES=1 bash "$UNINSTALLER" >/dev/null; then
   ok "uninstall with CLAUDE_CONFIG_DIR"
 else
   bad "uninstall with CLAUDE_CONFIG_DIR"

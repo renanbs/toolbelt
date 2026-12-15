@@ -2,10 +2,11 @@
 # Doctor tests. Run from the repository root or from this directory.
 set -u
 
-ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-INSTALL="$ROOT/plugins/statusline/scripts/install.sh"
-DOCTOR="$ROOT/plugins/statusline/scripts/doctor.sh"
+TESTS_DIR=$(cd "$(dirname "$0")" && pwd)
+INSTALL="$TESTS_DIR/../scripts/install.sh"
+DOCTOR="$TESTS_DIR/../scripts/doctor.sh"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/toolbelt-doctor.XXXXXX")
+WORK=$(cd "$WORK" && pwd)
 trap 'rm -rf "$WORK"' EXIT
 export TMPDIR="$WORK/cache"
 mkdir -p "$TMPDIR"
@@ -99,6 +100,13 @@ if install_into "$cfg4"; then
   fi
 else
   bad "install for version-mismatch test failed"
+fi
+
+if doctor_into "$cfg1/"; then
+  ok "doctor tolerates trailing-slash config dir"
+else
+  bad "doctor tolerates trailing-slash config dir"
+  sed 's/^/  /' "$WORK/doctor.log" 2>/dev/null || true
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

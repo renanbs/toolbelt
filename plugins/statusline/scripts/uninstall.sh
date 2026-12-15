@@ -3,6 +3,9 @@
 set -u
 
 CONFIG_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+if [ -d "$CONFIG_DIR" ]; then
+  resolved_config_dir=$(cd "$CONFIG_DIR" && pwd) && CONFIG_DIR=$resolved_config_dir
+fi
 TARGET="$CONFIG_DIR/statusline-toolbelt.sh"
 SETTINGS="$CONFIG_DIR/settings.json"
 
