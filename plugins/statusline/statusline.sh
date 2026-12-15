@@ -306,7 +306,7 @@ fi
 
 input=$(cat 2>/dev/null || true)
 trap 'exit 0' EXIT
-TOOLBELT_SCRIPT_VERSION="0.8.0"
+TOOLBELT_SCRIPT_VERSION="0.9.0"
 
 # Optional config file. Environment variables take precedence.
 config_file=${TOOLBELT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/toolbelt/statusline.conf}
